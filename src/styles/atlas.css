@@ -1,0 +1,703 @@
+/* ==========================================================================
+   CULTURELENS — CULTURAL FIELD JOURNAL & LIVING DIARY
+   Custom Handwritten Font · Cotton Paper · Literary Serif · Archival Mounts
+   ========================================================================== */
+
+@font-face {
+  font-family: 'PeanutButter';
+  src: url('/fonts/PeanutButter.woff2?v=4') format('woff2'),
+       url('/fonts/PeanutButter.ttf?v=4') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MilkyMatcha';
+  src: url('/fonts/MilkyMatcha.woff2?v=4') format('woff2'),
+       url('/fonts/MilkyMatcha.ttf?v=4') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  /* Exclude demo-watermarked punctuation/digits (.,$%&0-9) so they fall back cleanly to PeanutButter */
+  unicode-range: U+0020-0023, U+0027-002B, U+002D, U+002F, U+003A-007E;
+}
+
+:root {
+  --diary-paper: #F6F1E7;
+  --diary-page: #FBF8F2;
+  --diary-sand: #EFE7D8;
+  --diary-border: #D8CBB8;
+  --diary-border-strong: #C2B29B;
+  --diary-ink: #2A231D;
+  --diary-sepia: #5C5044;
+  --diary-muted: #7D7062;
+  --diary-forest: #24382F;
+  --diary-rust: #A84A32;
+  --diary-ochre: #C4923E;
+  --diary-sage: #E3E8DD;
+  --diary-indigo: #23293A;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--diary-paper);
+  color: var(--diary-ink);
+  font-family: 'Lora', Georgia, Cambria, serif !important;
+  font-size: 16.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: 'Lora', Georgia, Cambria, serif !important;
+  font-size: 15px;
+}
+
+/* Editorial Serif strictly for CultureLens brand wordmark */
+.cl-brand-title {
+  font-family: 'Cormorant Garamond', Georgia, serif !important;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.cl-serif,
+.font-serif {
+  font-family: 'PeanutButter', 'Cormorant Garamond', Georgia, serif !important;
+  letter-spacing: -0.01em;
+  line-height: 1.26;
+  font-weight: 400;
+}
+
+h5 {
+  font-size: 22px;
+}
+
+/* Milky Matcha Handwritten Script for Margin Reflections, Phrases & Signatures */
+.cl-hand-caveat {
+  font-family: 'MilkyMatcha', 'PeanutButter', cursive !important;
+  letter-spacing: -0.015em;
+  line-height: 1.32;
+  font-size: 22px;
+}
+
+.cl-mono,
+code {
+  font-family: 'Space Mono', monospace !important;
+}
+
+/* ---------- 1. MINIMAL COTTON PAPER BACKGROUND ---------- */
+.cl-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--diary-paper);
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent 52px,
+      rgba(168, 74, 50, 0.045) 52px,
+      rgba(168, 74, 50, 0.045) 53px,
+      transparent 53px
+    ),
+    linear-gradient(rgba(138, 120, 98, 0.038) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 38px;
+  color: var(--diary-ink);
+}
+
+/* ---------- 2. LINEN BOOKCLOTH & ARCHIVAL TOP MASTHEAD ---------- */
+.cl-masthead {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: rgba(251, 248, 242, 0.96);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--diary-border);
+  box-shadow: 0 2px 14px rgba(42, 35, 29, 0.04);
+}
+
+.cl-masthead-inner {
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cl-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.cl-brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--diary-border-strong);
+  background-color: var(--diary-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cl-nav-dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background-color: var(--diary-sand);
+  border: 1px solid var(--diary-border);
+  padding: 4px;
+  border-radius: 10px;
+  overflow-x: visible;
+  flex-shrink: 0;
+}
+
+.cl-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--diary-sepia);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 150ms ease;
+}
+
+.cl-nav-pill:hover {
+  color: var(--diary-ink);
+  background-color: rgba(251, 248, 242, 0.7);
+}
+
+.cl-nav-pill.active {
+  background-color: var(--diary-forest);
+  color: var(--diary-paper);
+  box-shadow: 0 2px 6px rgba(36, 56, 47, 0.18);
+}
+
+.cl-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background-color: var(--diary-rust);
+  color: #FBF8F2;
+}
+
+/* ---------- 3. MAIN PAGE CONTAINER ---------- */
+.cl-container {
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: 32px 24px 116px;
+  width: 100%;
+}
+
+/* ---------- 4. DIARY ENTRY HERO SPREAD ---------- */
+.cl-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: stretch;
+  margin-bottom: 40px;
+  background-color: var(--diary-page);
+  border: 1px solid var(--diary-border);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow:
+    0 12px 32px rgba(42, 35, 29, 0.06),
+    inset 0 0 0 4px var(--diary-page),
+    inset 0 0 0 5px rgba(216, 203, 184, 0.55);
+}
+
+@media (min-width: 960px) {
+  .cl-hero-grid {
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 44px;
+    padding: 38px 42px;
+  }
+}
+
+.cl-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background-color: var(--diary-sand);
+  border: 1px solid var(--diary-border);
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--diary-rust);
+  margin-bottom: 16px;
+}
+
+.cl-hero-headline {
+  font-family: 'PeanutButter', 'Cormorant Garamond', Georgia, serif !important;
+  font-size: clamp(44px, 5.2vw, 66px);
+  font-weight: 400;
+  line-height: 1.18;
+  color: var(--diary-ink);
+  margin: 0 0 18px 0;
+}
+
+.cl-hero-lead {
+  font-family: 'Lora', Georgia, Cambria, serif !important;
+  font-size: 17.5px;
+  line-height: 1.56;
+  color: var(--diary-sepia);
+  margin: 0 0 16px 0;
+  max-width: 540px;
+}
+
+/* Archival Omni-Search Bar */
+.cl-omni-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background-color: var(--diary-paper);
+  border: 1px solid var(--diary-border-strong);
+  border-radius: 10px;
+  padding: 7px 8px 7px 14px;
+  max-width: 560px;
+}
+
+.cl-omni-search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-family: 'Lora', Georgia, Cambria, serif !important;
+  font-size: 15.5px;
+  color: var(--diary-ink);
+  outline: none;
+  min-width: 0;
+}
+
+/* Mounted Archival Photograph Card (Right Column of Hero) */
+.cl-deck-card {
+  position: relative;
+  background-color: #FFFDF9;
+  color: var(--diary-ink);
+  border-radius: 10px;
+  padding: 14px 14px 18px;
+  border: 1px solid var(--diary-border-strong);
+  box-shadow: 0 10px 28px rgba(42, 35, 29, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Subtle Archival Linen Tape Strip at Top */
+.cl-deck-card::before {
+  content: 'ARCHIVAL FIELD PLATE · NO. IV';
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 14px;
+  background-color: #EFE7D8;
+  border: 1px solid #C2B29B;
+  font-family: 'Space Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: #5C5044;
+  z-index: 10;
+}
+
+.cl-deck-media {
+  position: relative;
+  height: 245px;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--diary-border);
+  border-radius: 6px;
+}
+
+.cl-deck-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: sepia(0.08) contrast(1.02);
+}
+
+.cl-deck-body {
+  padding: 16px 6px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- 5. FIELD LOG TELEMETRY STRIP ---------- */
+.cl-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-bottom: 40px;
+}
+
+@media (min-width: 768px) {
+  .cl-telemetry-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.cl-telemetry-grid > div,
+.cl-telemetry-card {
+  position: relative;
+  background-color: var(--diary-page);
+  border: 1px solid var(--diary-border);
+  border-top: 3px solid var(--diary-forest);
+  border-radius: 10px;
+  padding: 16px 20px;
+  box-shadow: 0 4px 14px rgba(42, 35, 29, 0.04);
+  overflow: visible;
+}
+
+.cl-sticker-cutout {
+  filter: drop-shadow(0 4px 8px rgba(42, 35, 29, 0.16));
+  pointer-events: none;
+  user-select: none;
+}
+
+.cl-sticker-badge {
+  border-radius: 8px;
+  border: 1.5px solid #D8CBB8;
+  box-shadow: 0 4px 10px rgba(42, 35, 29, 0.14);
+  pointer-events: none;
+  user-select: none;
+}
+
+.cl-telemetry-grid > div:nth-child(2) {
+  border-top-color: var(--diary-rust);
+}
+.cl-telemetry-grid > div:nth-child(3) {
+  border-top-color: var(--diary-ochre);
+}
+.cl-telemetry-grid > div:nth-child(4) {
+  border-top-color: var(--diary-indigo);
+}
+
+/* ---------- 6. JOURNAL DISPATCH CARDS GRID ---------- */
+.cl-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 680px) {
+  .cl-grid-3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .cl-grid-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.cl-story-card {
+  position: relative;
+  overflow: visible;
+  background-color: var(--diary-page);
+  border: 1px solid var(--diary-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(42, 35, 29, 0.05);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.cl-story-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--diary-rust);
+  box-shadow: 0 12px 28px rgba(42, 35, 29, 0.09);
+}
+
+.cl-story-media,
+.cl-story-img-wrap {
+  position: relative;
+  height: 195px;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--diary-indigo);
+  border-radius: 8px;
+  border: 1px solid var(--diary-border);
+}
+
+.cl-story-media img,
+.cl-story-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: sepia(0.06);
+  transition: transform 400ms ease;
+}
+
+.cl-story-card:hover .cl-story-media img,
+.cl-story-card:hover .cl-story-img-wrap img {
+  transform: scale(1.04);
+}
+
+.cl-story-body {
+  padding: 14px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.cl-story-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--diary-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ---------- 7. SPLIT-PANE CARTOGRAPHIC WORKSPACE ---------- */
+.cl-atlas-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .cl-atlas-split {
+    grid-template-columns: 400px 1fr;
+  }
+}
+
+.cl-calendar-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 1060px) {
+  .cl-calendar-split {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+  }
+}
+
+.cl-atlas-list {
+  background-color: var(--diary-page);
+  border: 1px solid var(--diary-border);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(42, 35, 29, 0.05);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 620px;
+}
+
+.cl-atlas-list-scroll {
+  overflow-y: auto;
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cl-atlas-map-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 620px;
+  background-color: var(--diary-indigo);
+  border-radius: 14px;
+  padding: 8px;
+  border: 1px solid var(--diary-border-strong);
+  box-shadow: 0 10px 28px rgba(35, 41, 58, 0.14);
+  overflow: hidden;
+}
+
+/* ---------- 8. DIARY FOLIO MODAL ---------- */
+.cl-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(35, 30, 26, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.cl-modal-card {
+  background-color: var(--diary-paper);
+  border: 1px solid var(--diary-border-strong);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 860px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+/* ---------- 9. ARCHIVAL BUTTONS, CHIPS & FOUNTAIN-PEN HIGHLIGHTS ---------- */
+.cl-btn-primary,
+.cl-btn-terracotta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border-radius: 8px;
+  background-color: var(--diary-rust);
+  color: #FBF8F2;
+  font-size: 15px;
+  font-weight: 600;
+  border: 1px solid #8E3B25;
+  box-shadow: 0 2px 8px rgba(168, 74, 50, 0.22);
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.cl-btn-primary:hover,
+.cl-btn-terracotta:hover {
+  background-color: #8F3B26;
+  transform: translateY(-1px);
+}
+
+.cl-btn-secondary,
+.cl-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 8px;
+  background-color: var(--diary-page);
+  color: var(--diary-ink);
+  font-size: 15px;
+  font-weight: 600;
+  border: 1px solid var(--diary-border-strong);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.cl-btn-secondary:hover,
+.cl-btn-outline:hover {
+  background-color: var(--diary-sand);
+}
+
+.cl-btn-forest {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background-color: var(--diary-forest);
+  color: #FBF8F2;
+  font-size: 14.5px;
+  font-weight: 600;
+  border: 1px solid var(--diary-forest);
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.cl-btn-forest:hover {
+  opacity: 0.92;
+}
+
+.cl-chip {
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--diary-border-strong);
+  background-color: var(--diary-page);
+  color: var(--diary-sepia);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.cl-chip:hover {
+  background-color: var(--diary-sand);
+  color: var(--diary-ink);
+}
+
+.cl-chip.active {
+  background-color: var(--diary-forest);
+  color: #FBF8F2;
+  border-color: var(--diary-forest);
+}
+
+/* Warm Watercolour / Fountain-Pen Underlines */
+.cl-highlight-yellow {
+  background: linear-gradient(104deg, rgba(196, 146, 62, 0) 1%, rgba(196, 146, 62, 0.22) 3%, rgba(196, 146, 62, 0.18) 96%, rgba(196, 146, 62, 0) 99%);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.cl-highlight-pink {
+  background: linear-gradient(104deg, rgba(168, 74, 50, 0) 1%, rgba(168, 74, 50, 0.16) 3%, rgba(168, 74, 50, 0.14) 96%, rgba(168, 74, 50, 0) 99%);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+/* Mobile Nav Visibility */
+.cl-mobile-bar {
+  display: flex;
+}
+
+@media (min-width: 900px) {
+  .cl-mobile-bar {
+    display: none;
+  }
+}
+
+.cl-desktop-dock {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .cl-desktop-dock {
+    display: flex;
+  }
+}

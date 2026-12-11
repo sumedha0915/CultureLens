@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    {
+      "source": "/explore",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/tradition/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notes/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:page(map|calendar|community|studio|fieldbook|review|admin|about|get-involved)",
+      "destination": "/index.html"
+    }
+  ]
+}
