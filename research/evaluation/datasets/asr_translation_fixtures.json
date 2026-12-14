@@ -1,0 +1,17 @@
+[
+  {
+    "id": "asr-1",
+    "language_code": "hi-IN",
+    "reference_transcript": "रंगाली बिहू असम का प्रमुख वसंत और फसल उत्सव है।",
+    "hypothesis_transcript": "रंगाली बिहू असम का प्रमुख बसंत और फसल उत्सव है।",
+    "note": "Illustrative sample format for WER/CER harness; live Saaras v4 evaluation requires audio dataset + SARVAM_API_KEY"
+  },
+  {
+    "id": "tr-1",
+    "source_language": "en-IN",
+    "target_language": "hi-IN",
+    "source_text": "During Bohag Bihu, elders present woven Gamosa scarves.",
+    "required_cultural_terms": ["Bohag Bihu", "Gamosa"],
+    "note": "Term preservation benchmark fixture"
+  }
+]

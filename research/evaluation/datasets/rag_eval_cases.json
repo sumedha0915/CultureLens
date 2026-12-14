@@ -1,0 +1,20 @@
+[
+  {
+    "id": "rag-1",
+    "question": "What musical instruments and rituals define Wangala Festival in Meghalaya?",
+    "expected_evidence_status": "evidence_sufficient",
+    "expected_keywords": ["Wangala", "Meghalaya", "Garo", "drum"]
+  },
+  {
+    "id": "rag-2",
+    "question": "What visitor etiquette should be respected at Theyyam in Kerala?",
+    "expected_evidence_status": "evidence_sufficient",
+    "expected_keywords": ["Theyyam", "Kerala"]
+  },
+  {
+    "id": "rag-3",
+    "question": "Explain the architecture and rituals of the Oktoberfest Munich festival.",
+    "expected_evidence_status": "insufficient_evidence",
+    "expected_keywords": []
+  }
+]

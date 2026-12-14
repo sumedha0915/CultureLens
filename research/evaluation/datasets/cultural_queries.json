@@ -1,0 +1,38 @@
+[
+  {
+    "id": "q1",
+    "query": "Harvest celebrations in eastern and northeastern India",
+    "relevant_names": ["Bihu", "Wangala Festival"],
+    "category": "harvest_semantics"
+  },
+  {
+    "id": "q2",
+    "query": "Desert fairs and camel festivals in Rajasthan",
+    "relevant_names": ["Pushkar Camel Fair", "Bikaner Camel Festival", "Mewar Festival"],
+    "category": "regional_folk"
+  },
+  {
+    "id": "q3",
+    "query": "Sacred forest groves and oracle rituals in Kerala",
+    "relevant_names": ["Theyyam", "Onam"],
+    "category": "sacred_grove"
+  },
+  {
+    "id": "q4",
+    "query": "Monastic masked Cham dance in Ladakh",
+    "relevant_names": ["Hemis Festival", "Losar"],
+    "category": "mountain_monastery"
+  },
+  {
+    "id": "q5",
+    "query": "White salt desert full moon craft festival in Kutch",
+    "relevant_names": ["Rann Utsav"],
+    "category": "desert_craft"
+  },
+  {
+    "id": "q6",
+    "query": "Classical stone temple dance festivals in India",
+    "relevant_names": ["Konark Dance Festival", "Khajuraho Dance Festival", "Hampi Utsav"],
+    "category": "classical_dance"
+  }
+]
