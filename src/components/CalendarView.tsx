@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   MapPin,
@@ -20,6 +20,7 @@ import {
   MONTH_FESTIVAL_THEMES,
   FestivalThemeId
 } from '../utils/algorithms';
+import { useLanguage } from '../context/LanguageContext';
 
 interface CalendarViewProps {
   festivals: Festival[];
@@ -375,12 +376,12 @@ const FESTIVAL_THEME_FILTERS: {
   label: string;
   color: string;
 }[] = [
-  { id: 'all', label: 'All Festival Themes', color: '#1D352D' },
-  { id: 'harvest', label: 'Agrarian & Harvest', color: '#C99A3B' },
-  { id: 'sacred_grove', label: 'Sacred Grove & Nature', color: '#1D352D' },
-  { id: 'folk_dance', label: 'Tribal & Folk Dance', color: '#B9573C' },
-  { id: 'lunar_tithi', label: 'Lunar Tithi & Temple', color: '#1E2436' },
-  { id: 'desert_craft', label: 'Desert & Craft Mela', color: '#9E5A3C' }
+  { id: 'all', label: 'All', color: '#1D352D' },
+  { id: 'harvest', label: 'Harvest', color: '#C99A3B' },
+  { id: 'sacred_grove', label: 'Nature', color: '#1D352D' },
+  { id: 'folk_dance', label: 'Folk Dance', color: '#B9573C' },
+  { id: 'lunar_tithi', label: 'Temple', color: '#1E2436' },
+  { id: 'desert_craft', label: 'Craft Fairs', color: '#9E5A3C' }
 ];
 
 export function CalendarView({
@@ -388,11 +389,26 @@ export function CalendarView({
   onSelectFestival,
   onLocateOnMap
 }: CalendarViewProps) {
+  const { t } = useLanguage();
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10); // November default (rich festival month)
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [selectedTheme, setSelectedTheme] = useState<'all' | FestivalThemeId>('all');
   const [selectedRegion, setSelectedRegion] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'monthly' | 'yearly'>('monthly');
+  const [flipState, setFlipState] = useState<{
+    fromIdx: number;
+    toIdx: number;
+    direction: 'next' | 'prev';
+  } | null>(null);
+  const flipTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flipTimerRef.current) {
+        window.clearTimeout(flipTimerRef.current);
+      }
+    };
+  }, []);
 
   const regions = ['All', 'Northeast', 'North', 'West', 'East', 'Central', 'South'];
 
@@ -433,18 +449,465 @@ export function CalendarView({
 
   const spotlightItem = activeDayFestivals[0] || currentMonthFestivals[0] || enrichedFestivals[0];
 
-  const handlePrevMonth = () => {
+  const triggerMonthFlip = (targetIdx: number, explicitDir?: 'next' | 'prev') => {
+    const normalized = (targetIdx + 12) % 12;
+    if (normalized === selectedMonthIdx) return;
+
+    const dir: 'next' | 'prev' =
+      explicitDir ||
+      ((normalized > selectedMonthIdx && !(selectedMonthIdx === 0 && normalized === 11)) ||
+      (selectedMonthIdx === 11 && normalized === 0)
+        ? 'next'
+        : 'prev');
+
+    if (flipTimerRef.current) {
+      window.clearTimeout(flipTimerRef.current);
+    }
+
+    setFlipState({ fromIdx: selectedMonthIdx, toIdx: normalized, direction: dir });
     setSelectedDay(null);
-    setSelectedMonthIdx((prev) => (prev - 1 + 12) % 12);
+    setSelectedMonthIdx(normalized);
+
+    flipTimerRef.current = window.setTimeout(() => {
+      setFlipState(null);
+      flipTimerRef.current = null;
+    }, 680);
+  };
+
+  const handlePrevMonth = () => {
+    triggerMonthFlip(selectedMonthIdx - 1, 'prev');
   };
 
   const handleNextMonth = () => {
-    setSelectedDay(null);
-    setSelectedMonthIdx((prev) => (prev + 1) % 12);
+    triggerMonthFlip(selectedMonthIdx + 1, 'next');
+  };
+
+  const renderMonthSheet = (monthIdx: number, interactive: boolean) => {
+    const mMeta = MONTH_FESTIVAL_THEMES[monthIdx];
+    const mTheme = MONTH_THEMED_STYLES[monthIdx] || MONTH_THEMED_STYLES[10];
+    const mFestivals = festivalsByMonthIndex[monthIdx] || [];
+    const nextMeta = MONTH_FESTIVAL_THEMES[(monthIdx + 1) % 12];
+    const trailingEmptyCount = Math.max(0, 42 - (mMeta.startWeekday + mMeta.daysInMonth));
+
+    return (
+      <div
+        className="cl-cal-sheet"
+        style={{
+          backgroundColor: mTheme.surfaceBg,
+          border: `1.5px solid ${mTheme.accentBorder}`,
+          minHeight: '620px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between'
+        }}
+      >
+        <div>
+        {/* Top woven cultural border accent */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: '5px',
+            background: `repeating-linear-gradient(90deg, ${mTheme.accentColor} 0 18px, ${mTheme.secondaryColor} 18px 30px, #FBF8F2 30px 36px)`,
+            opacity: 0.9
+          }}
+        />
+
+        {/* Punched spiral holes along top paper margin */}
+        <div className="cl-cal-holes" aria-hidden="true">
+          {Array.from({ length: 11 }).map((_, holeIdx) => (
+            <span key={holeIdx} className="cl-cal-hole" />
+          ))}
+        </div>
+
+        {/* Subtle month-specific cultural watermark motif */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            right: '-14px',
+            bottom: '-18px',
+            opacity: 0.085,
+            pointerEvents: 'none',
+            zIndex: 0
+          }}
+        >
+          <MonthMotifSvg
+            motif={mTheme.motif}
+            primaryColor={mTheme.accentColor}
+            secondaryColor={mTheme.secondaryColor}
+            variant="watermark"
+          />
+        </div>
+
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            marginBottom: '16px',
+            paddingTop: '2px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '12px',
+                backgroundColor: mTheme.badgeBg,
+                border: `1px solid ${mTheme.accentBorder}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <MonthMotifSvg
+                motif={mTheme.motif}
+                primaryColor={mTheme.accentColor}
+                secondaryColor={mTheme.secondaryColor}
+                variant="emblem"
+              />
+            </div>
+            <div>
+              <h4
+                className="cl-editorial-title"
+                style={{
+                  fontSize: '30px',
+                  color: '#24382F',
+                  margin: 0
+                }}
+              >
+                {mMeta.month} 2026
+              </h4>
+              <span
+                style={{
+                  display: 'block',
+                  fontSize: '13.5px',
+                  color: '#5C5044',
+                  marginTop: '2px'
+                }}
+              >
+                {mTheme.badgeLabel} · {mMeta.ritu}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {interactive && selectedDay !== null && (
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: '8px',
+                  border: `1px solid ${mTheme.accentBorder}`,
+                  backgroundColor: mTheme.badgeBg,
+                  color: '#24382F',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                All {mMeta.short} Dates
+              </button>
+            )}
+            {interactive && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Flip page backward"
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    border: `1px solid ${mTheme.accentBorder}`,
+                    backgroundColor: '#FBF8F2',
+                    color: '#24382F',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  aria-label="Flip page forward"
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    border: `1px solid ${mTheme.accentBorder}`,
+                    backgroundColor: '#FBF8F2',
+                    color: '#24382F',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Weekday Headers */}
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+            gap: '6px',
+            marginBottom: '8px',
+            borderBottom: `1px dashed ${mTheme.subtleBorder}`,
+            paddingBottom: '4px'
+          }}
+        >
+          {WEEKDAYS.map((day) => (
+            <div
+              key={day}
+              style={{
+                textAlign: 'center',
+                fontSize: '11px',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                color: day === 'SUN' ? mTheme.accentColor : '#5C5044',
+                padding: '5px 0'
+              }}
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Calendar Cells: fixed 6-row × 7-col (42-cell) matrix for uniform page size across all months */}
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+            gap: '6px'
+          }}
+        >
+          {Array.from({ length: mMeta.startWeekday }).map((_, i) => (
+            <div
+              key={`empty-${i}`}
+              style={{
+                height: '72px',
+                borderRadius: '10px',
+                backgroundColor: mTheme.emptyBg,
+                border: `1px dashed ${mTheme.subtleBorder}`
+              }}
+            />
+          ))}
+
+          {Array.from({ length: mMeta.daysInMonth }).map((_, idx) => {
+            const dayNum = idx + 1;
+            const dayEvents = mFestivals.filter(
+              (item) => dayNum >= item.meta.startDay && dayNum <= item.meta.endDay
+            );
+            const isPurnima = dayNum === mMeta.purnimaDay;
+            const isAmavasya = dayNum === mMeta.amavasyaDay;
+            const isSelected = interactive && selectedDay === dayNum;
+            const hasEvents = dayEvents.length > 0;
+
+            return (
+              <div
+                key={dayNum}
+                onClick={interactive ? () => setSelectedDay(isSelected ? null : dayNum) : undefined}
+                style={{
+                  height: '72px',
+                  padding: '6px',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  border: isSelected
+                    ? `2px solid ${mTheme.accentColor}`
+                    : hasEvents
+                    ? `1.5px solid ${mTheme.secondaryColor}`
+                    : isPurnima || isAmavasya
+                    ? `1px solid ${mTheme.accentBorder}`
+                    : `1px solid ${mTheme.subtleBorder}`,
+                  backgroundColor: isSelected
+                    ? mTheme.selectedCellBg
+                    : hasEvents
+                    ? mTheme.activeCellBg
+                    : mTheme.cellBg,
+                  cursor: interactive ? 'pointer' : 'default',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  transition: 'all 0.12s ease',
+                  boxShadow: hasEvents ? '0 2px 6px rgba(42, 35, 29, 0.05)' : 'none'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '14px',
+                      fontWeight: hasEvents || isSelected ? 700 : 600,
+                      color: hasEvents || isSelected ? '#24382F' : '#5C5044'
+                    }}
+                  >
+                    {dayNum}
+                  </span>
+                  {isPurnima && (
+                    <span
+                      title="Purnima (Full Moon)"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '1px 5px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(196, 146, 62, 0.18)',
+                        border: '1px solid #C4923E',
+                        color: '#7A5418'
+                      }}
+                    >
+                      <Sun size={9} />
+                    </span>
+                  )}
+                  {isAmavasya && (
+                    <span
+                      title="Amavasya (New Moon)"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '1px 5px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(35, 41, 58, 0.12)',
+                        border: '1px solid #23293A',
+                        color: '#23293A'
+                      }}
+                    >
+                      <Moon size={9} />
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '4px' }}>
+                  {dayEvents.slice(0, 2).map(({ festival, meta }) => (
+                    <div
+                      key={festival.id}
+                      onClick={
+                        interactive
+                          ? (e) => {
+                              e.stopPropagation();
+                              setSelectedDay(dayNum);
+                            }
+                          : undefined
+                      }
+                      style={{
+                        padding: '2px 5px',
+                        borderRadius: '5px',
+                        backgroundColor: meta.themeColor,
+                        color: '#F6F1E7',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        lineHeight: 1.25,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                      title={`${festival.name} (${festival.dates})`}
+                    >
+                      {festival.name}
+                    </div>
+                  ))}
+                  {dayEvents.length > 2 && (
+                    <span style={{ fontSize: '11px', color: '#A84A32', fontWeight: 700 }}>
+                      +{dayEvents.length - 2} more
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {Array.from({ length: trailingEmptyCount }).map((_, i) => (
+            <div
+              key={`trail-${i}`}
+              style={{
+                height: '72px',
+                borderRadius: '10px',
+                backgroundColor: mTheme.emptyBg,
+                border: `1px dashed ${mTheme.subtleBorder}`
+              }}
+            />
+          ))}
+        </div>
+        </div>
+
+        {/* Legend Footer + Tactile Page Curl Trigger */}
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: `1px solid ${mTheme.subtleBorder}`,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            fontSize: '12.5px',
+            color: '#5C5044'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Sun size={12} style={{ color: '#C4923E' }} />
+              Purnima
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Moon size={12} style={{ color: '#23293A' }} />
+              Amavasya
+            </span>
+            <span style={{ fontWeight: 600, color: '#24382F' }}>
+              · {mFestivals.length} verified traditions
+            </span>
+          </div>
+
+          {interactive && (
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="cl-cal-curl"
+              title={`Flip page to ${nextMeta.month}`}
+            >
+              <span>Turn to {nextMeta.short}</span>
+              <ArrowUpRight size={13} style={{ color: '#A84A32' }} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div style={{ padding: '28px 0 64px' }}>
+    <div style={{ padding: '28px 0 92px' }}>
       <div className="cl-container">
         {/* Compact Header & View Mode Toggle */}
         <div
@@ -489,10 +952,10 @@ export function CalendarView({
                   lineHeight: 1.08
                 }}
               >
-                Cultural Calendar
+                {t('calendar.title', 'Cultural Calendar')}
               </h2>
               <p style={{ fontSize: '15.5px', color: '#5C5044', margin: 0 }}>
-                India’s regional celebrations by Ritu season &amp; lunar phase
+                {t('calendar.subtitle', 'India’s regional celebrations by Ritu season & lunar phase')}
               </p>
             </div>
           </div>
@@ -580,9 +1043,8 @@ export function CalendarView({
                 <button
                   key={m.month}
                   onClick={() => {
-                    setSelectedMonthIdx(m.index);
-                    setSelectedDay(null);
                     setViewMode('monthly');
+                    triggerMonthFlip(m.index);
                   }}
                   style={{
                     padding: '6px 11px',
@@ -824,345 +1286,56 @@ export function CalendarView({
 
             {/* Interactive Monthly Grid + Right Festival Spotlight */}
             <div className="cl-calendar-split">
-              {/* Left: 7-Column Day-by-Day Festival Calendar Grid */}
-              <div
-                style={{
-                  position: 'relative',
-                  overflow: 'hidden',
-                  backgroundColor: currentMonthTheme.surfaceBg,
-                  border: `1.5px solid ${currentMonthTheme.accentBorder}`,
-                  borderRadius: '20px',
-                  padding: '22px',
-                  minWidth: 0,
-                  boxShadow: '0 8px 24px rgba(42, 35, 29, 0.04)'
-                }}
-              >
-                {/* Top woven cultural border accent within Living Atlas palette */}
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: '5px',
-                    background: `repeating-linear-gradient(90deg, ${currentMonthTheme.accentColor} 0 18px, ${currentMonthTheme.secondaryColor} 18px 30px, #FBF8F2 30px 36px)`,
-                    opacity: 0.85
-                  }}
-                />
-
-                {/* Subtle month-specific cultural watermark motif */}
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    right: '-14px',
-                    bottom: '-18px',
-                    opacity: 0.085,
-                    pointerEvents: 'none',
-                    zIndex: 0
-                  }}
-                >
-                  <MonthMotifSvg
-                    motif={currentMonthTheme.motif}
-                    primaryColor={currentMonthTheme.accentColor}
-                    secondaryColor={currentMonthTheme.secondaryColor}
-                    variant="watermark"
-                  />
-                </div>
-
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    marginBottom: '16px',
-                    paddingTop: '4px'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div
-                      style={{
-                        width: '44px',
-                        height: '44px',
-                        borderRadius: '12px',
-                        backgroundColor: currentMonthTheme.badgeBg,
-                        border: `1px solid ${currentMonthTheme.accentBorder}`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0
-                      }}
-                    >
-                      <MonthMotifSvg
-                        motif={currentMonthTheme.motif}
-                        primaryColor={currentMonthTheme.accentColor}
-                        secondaryColor={currentMonthTheme.secondaryColor}
-                        variant="emblem"
-                      />
-                    </div>
-                    <div>
-                      <h4
-                        className="cl-serif"
-                        style={{
-                          fontSize: '28px',
-                          fontWeight: 400,
-                          color: '#24382F',
-                          margin: 0,
-                          lineHeight: 1.1
-                        }}
-                      >
-                        {currentMonthMeta.month} 2026 Festival Matrix
-                      </h4>
-                      <span
-                        style={{
-                          display: 'block',
-                          fontSize: '14.5px',
-                          color: '#5C5044',
-                          marginTop: '3px'
-                        }}
-                      >
-                        {currentMonthTheme.badgeLabel} · Click any date to inspect
-                      </span>
-                    </div>
-                  </div>
-                  {selectedDay !== null && (
-                    <button
-                      onClick={() => setSelectedDay(null)}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: '8px',
-                        border: `1px solid ${currentMonthTheme.accentBorder}`,
-                        backgroundColor: currentMonthTheme.badgeBg,
-                        color: '#24382F',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Show All {currentMonthMeta.short} Dates
-                    </button>
-                  )}
-                </div>
-
-                {/* Weekday Headers */}
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-                    gap: '6px',
-                    marginBottom: '8px',
-                    borderBottom: `1px dashed ${currentMonthTheme.subtleBorder}`,
-                    paddingBottom: '4px'
-                  }}
-                >
-                  {WEEKDAYS.map((day) => (
-                    <div
-                      key={day}
-                      style={{
-                        textAlign: 'center',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        letterSpacing: '0.08em',
-                        color: day === 'SUN' ? currentMonthTheme.accentColor : '#5C5044',
-                        padding: '5px 0'
-                      }}
-                    >
-                      {day}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Calendar Cells */}
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-                    gap: '6px'
-                  }}
-                >
-                  {/* Leading empty cells */}
-                  {Array.from({ length: currentMonthMeta.startWeekday }).map((_, i) => (
-                    <div
-                      key={`empty-${i}`}
-                      style={{
-                        minHeight: '74px',
-                        borderRadius: '10px',
-                        backgroundColor: currentMonthTheme.emptyBg,
-                        border: `1px dashed ${currentMonthTheme.subtleBorder}`
-                      }}
-                    />
-                  ))}
-
-                  {/* Day cells 1..daysInMonth */}
-                  {Array.from({ length: currentMonthMeta.daysInMonth }).map((_, idx) => {
-                    const dayNum = idx + 1;
-                    const dayEvents = currentMonthFestivals.filter(
-                      (item) => dayNum >= item.meta.startDay && dayNum <= item.meta.endDay
-                    );
-                    const isPurnima = dayNum === currentMonthMeta.purnimaDay;
-                    const isAmavasya = dayNum === currentMonthMeta.amavasyaDay;
-                    const isSelected = selectedDay === dayNum;
-                    const hasEvents = dayEvents.length > 0;
-
-                    return (
-                      <div
-                        key={dayNum}
-                        onClick={() => setSelectedDay(isSelected ? null : dayNum)}
-                        style={{
-                          minHeight: '74px',
-                          padding: '6px',
-                          borderRadius: '12px',
-                          border: isSelected
-                            ? `2px solid ${currentMonthTheme.accentColor}`
-                            : hasEvents
-                            ? `1.5px solid ${currentMonthTheme.secondaryColor}`
-                            : isPurnima || isAmavasya
-                            ? `1px solid ${currentMonthTheme.accentBorder}`
-                            : `1px solid ${currentMonthTheme.subtleBorder}`,
-                          backgroundColor: isSelected
-                            ? currentMonthTheme.selectedCellBg
-                            : hasEvents
-                            ? currentMonthTheme.activeCellBg
-                            : currentMonthTheme.cellBg,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          transition: 'all 0.12s ease',
-                          boxShadow: hasEvents ? '0 2px 6px rgba(42, 35, 29, 0.05)' : 'none'
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between'
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '14px',
-                              fontWeight: hasEvents || isSelected ? 700 : 600,
-                              color: hasEvents || isSelected ? '#24382F' : '#5C5044'
-                            }}
-                          >
-                            {dayNum}
-                          </span>
-                          {isPurnima && (
-                            <span
-                              title="Purnima (Full Moon)"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '1px 5px',
-                                borderRadius: '999px',
-                                backgroundColor: 'rgba(196, 146, 62, 0.18)',
-                                border: '1px solid #C4923E',
-                                fontSize: '9px',
-                                fontWeight: 700,
-                                color: '#7A5418'
-                              }}
-                            >
-                              <Sun size={9} />
-                            </span>
-                          )}
-                          {isAmavasya && (
-                            <span
-                              title="Amavasya (New Moon)"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '1px 5px',
-                                borderRadius: '999px',
-                                backgroundColor: 'rgba(35, 41, 58, 0.12)',
-                                border: '1px solid #23293A',
-                                fontSize: '9px',
-                                fontWeight: 700,
-                                color: '#23293A'
-                              }}
-                            >
-                              <Moon size={9} />
-                            </span>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '4px' }}>
-                          {dayEvents.slice(0, 2).map(({ festival, meta }) => (
-                            <div
-                              key={festival.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedDay(dayNum);
-                              }}
-                              style={{
-                                padding: '2px 5px',
-                                borderRadius: '5px',
-                                backgroundColor: meta.themeColor,
-                                color: '#F6F1E7',
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                lineHeight: 1.25,
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
-                              }}
-                              title={`${festival.name} (${festival.dates})`}
-                            >
-                              {festival.name}
-                            </div>
-                          ))}
-                          {dayEvents.length > 2 && (
-                            <span style={{ fontSize: '11px', color: '#A84A32', fontWeight: 700 }}>
-                              +{dayEvents.length - 2} more
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Legend Footer */}
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    marginTop: '14px',
-                    paddingTop: '12px',
-                    borderTop: `1px solid ${currentMonthTheme.subtleBorder}`,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    fontSize: '13px',
-                    color: '#5C5044'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <Sun size={12} style={{ color: '#C4923E' }} />
-                      Purnima (Full Moon)
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <Moon size={12} style={{ color: '#23293A' }} />
-                      Amavasya (New Moon)
-                    </span>
-                  </div>
-                  <span style={{ fontWeight: 600, color: '#24382F' }}>
-                    {currentMonthFestivals.length} verified traditions in {currentMonthMeta.month}
+              {/* Left: Realistic Spiral Desk Calendar with 3D Page Flip */}
+              <div className="cl-cal-desk-frame" style={{ minWidth: 0 }}>
+                <div className="cl-cal-easel-top">
+                  <span
+                    className="cl-mono"
+                    style={{
+                      fontSize: '10.5px',
+                      letterSpacing: '0.14em',
+                      color: '#C4923E',
+                      fontWeight: 700
+                    }}
+                  >
+                    2026 LIVING HERITAGE DESK ALMANAC
                   </span>
+                  <span style={{ fontSize: '11.5px', color: '#E3E8DD', fontWeight: 600 }}>
+                    {currentMonthMeta.hinduMasa}
+                  </span>
+                </div>
+
+                {/* Brass Twin-Wire Spiral Binding Loops */}
+                <div className="cl-cal-rings" aria-hidden="true">
+                  {Array.from({ length: 11 }).map((_, rIdx) => (
+                    <span key={rIdx} className="cl-cal-ring" />
+                  ))}
+                </div>
+
+                {/* 3D Page-Flip Perspective Stage */}
+                <div className="cl-cal-pad-wrap">
+                  <div className="cl-cal-stack">
+                    {flipState ? (
+                      flipState.direction === 'next' ? (
+                        <>
+                          {renderMonthSheet(flipState.toIdx, false)}
+                          <div className="cl-cal-under-shadow" />
+                          <div className="cl-cal-flip-up">
+                            {renderMonthSheet(flipState.fromIdx, false)}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {renderMonthSheet(flipState.fromIdx, false)}
+                          <div className="cl-cal-flip-down">
+                            {renderMonthSheet(flipState.toIdx, false)}
+                          </div>
+                        </>
+                      )
+                    ) : (
+                      renderMonthSheet(selectedMonthIdx, true)
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1227,10 +1400,9 @@ export function CalendarView({
 
                     <div style={{ padding: '20px' }}>
                       <h3
-                        className="cl-serif"
+                        className="cl-editorial-title"
                         style={{
-                          fontSize: '34px',
-                          fontWeight: 400,
+                          fontSize: '30px',
                           color: '#24382F',
                           margin: '0 0 6px 0'
                         }}

@@ -14,11 +14,12 @@ import {
   Sun,
   Moon,
   Clock,
-  Feather,
   MessageCircle
 } from 'lucide-react';
 import image_820011786a311da6c5ee631c8b3a19ab4615d607 from 'figma:asset/820011786a311da6c5ee631c8b3a19ab4615d607.png';
 import { Festival } from '../types';
+import { useLanguage } from '../context/LanguageContext';
+import { romanizeIndicText } from '../services/ai/indicNlp/indicNlpProcessor';
 import {
   encodeGeohash,
   computeFestivalCalendarMeta,
@@ -40,12 +41,12 @@ const HOME_THEME_FILTERS: {
   label: string;
   color: string;
 }[] = [
-  { id: 'all', label: 'All Entries', color: '#24382F' },
-  { id: 'harvest', label: 'Agrarian & Harvest', color: '#C4923E' },
-  { id: 'sacred_grove', label: 'Sacred Groves & Ecology', color: '#24382F' },
-  { id: 'folk_dance', label: 'Ritual Percussion & Dance', color: '#A84A32' },
-  { id: 'lunar_tithi', label: 'Lunisolar Tithi & Temple', color: '#23293A' },
-  { id: 'desert_craft', label: 'Pastoral & Craft Fairs', color: '#8C4A32' }
+  { id: 'all', label: 'All', color: '#24382F' },
+  { id: 'harvest', label: 'Harvest', color: '#C4923E' },
+  { id: 'sacred_grove', label: 'Nature', color: '#24382F' },
+  { id: 'folk_dance', label: 'Folk Dance', color: '#A84A32' },
+  { id: 'lunar_tithi', label: 'Temple', color: '#23293A' },
+  { id: 'desert_craft', label: 'Craft Fairs', color: '#8C4A32' }
 ];
 
 export function Hero({
@@ -55,6 +56,7 @@ export function Hero({
   onAskAgent,
   onNavigate
 }: HeroProps) {
+  const { t } = useLanguage();
   const spotlightList = festivals.slice(0, 6);
   const [deckIdx, setDeckIdx] = useState(0);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
@@ -124,63 +126,31 @@ export function Hero({
         if (activeRegion !== 'All' && f.region !== activeRegion) return false;
         if (quickFilter.trim()) {
           const q = quickFilter.toLowerCase();
-          return (
-            f.name.toLowerCase().includes(q) ||
-            f.state.toLowerCase().includes(q) ||
-            f.category.toLowerCase().includes(q) ||
-            f.location.place.toLowerCase().includes(q)
-          );
+          const romanQ = romanizeIndicText(quickFilter).toLowerCase();
+          const haystack = `${f.name} ${f.state} ${f.category} ${f.location.place}`.toLowerCase();
+          return haystack.includes(q) || (romanQ.length >= 2 && haystack.includes(romanQ));
         }
         return true;
       })
-      .slice(0, 6);
+      .slice(0, 8);
   }, [festivals, activeRegion, quickFilter]);
 
   return (
     <div className="cl-container">
-      {/* SECTION 1: 30-YEAR-OLD TRAVELER'S FIELD JOURNAL SPREAD */}
-      <section className="cl-hero-grid">
+      {/* SECTION 1: FIELD JOURNAL SPREAD */}
+      <section className="cl-hero-grid" style={{ paddingTop: '24px' }}>
         {/* Left Page: Personal Journal Reflection & Search */}
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '18px' }}>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 14px',
-                  borderRadius: '999px',
-                  border: '1px solid #C2B29B',
-                  backgroundColor: '#EFE7D8',
-                  fontFamily: "'Cormorant Garamond', Georgia, serif",
-                  fontSize: '15.5px',
-                  fontStyle: 'italic',
-                  fontWeight: 700,
-                  letterSpacing: '0.02em',
-                  color: '#7A3E2C'
-                }}
-              >
-                <Feather size={14} style={{ color: '#A84A32' }} />
-                <span>Entry No. 42 · Autumn–Winter Fieldwork</span>
-              </div>
-              <img
-                src="/stickers/tiger-stamp.png"
-                alt="Heritage 15p Tiger Stamp Sticker"
-                className="cl-sticker-cutout"
-                style={{ width: '48px', height: 'auto', transform: 'rotate(-5deg)' }}
-              />
-            </div>
-
-            <h1 className="cl-hero-headline">
-              Every tradition has a{' '}
+            <h1 className="cl-hero-headline" style={{ marginTop: 0 }}>
+              {t('hero.headlineStart', 'Every tradition has a')}{' '}
               <span className="cl-highlight-yellow" style={{ fontStyle: 'italic' }}>
-                living story.
+                {t('hero.headlineHighlight', 'living story.')}
               </span>
             </h1>
 
             <p className="cl-hero-lead">
-              Discover India’s regional festivals, sacred groves, and oral histories — preserved with local communities.
+              {t('hero.lead', 'Discover India’s regional festivals, sacred groves, and oral histories — preserved with local communities.')}
             </p>
 
             {/* Fountain-Pen Handwritten Margin Reflection */}
@@ -194,7 +164,7 @@ export function Hero({
                 marginBottom: '18px'
               }}
             >
-              “Verified with temple custodians, oral historians &amp; regional almanacs.”
+              {t('hero.quote', '“Verified with temple custodians, oral historians & regional almanacs.”')}
             </div>
 
             {/* Archival Search Input */}
@@ -204,14 +174,14 @@ export function Hero({
                 type="text"
                 value={quickFilter}
                 onChange={(e) => setQuickFilter(e.target.value)}
-                placeholder="Search field notes by ritual, state, or season (e.g. Theyyam, Majuli)..."
+                placeholder={t('hero.searchPlaceholder', 'Search field notes by ritual, state, or Indic script...')}
               />
               <button
                 onClick={() => onNavigate?.('discovery')}
                 className="cl-btn-forest"
                 style={{ padding: '8px 15px', fontSize: '14px' }}
               >
-                Index Search ↗
+                {t('hero.indexSearch', 'Index Search ↗')}
               </button>
             </div>
 
@@ -226,18 +196,18 @@ export function Hero({
               }}
             >
               <button onClick={() => onNavigate?.('map')} className="cl-btn-primary">
-                <span>Open Cartographic Map</span>
+                <span>{t('hero.openMap', 'Open Cartographic Map')}</span>
                 <ArrowUpRight size={16} />
               </button>
 
               <button onClick={() => onNavigate?.('calendar')} className="cl-btn-secondary">
                 <Calendar size={15} style={{ color: '#A84A32' }} />
-                <span>Ritu &amp; Festival Almanac</span>
+                <span>{t('hero.almanacBtn', 'Ritu & Festival Almanac')}</span>
               </button>
 
               <button onClick={() => onNavigate?.('contribute')} className="cl-btn-secondary">
                 <Mic size={15} style={{ color: '#24382F' }} />
-                <span>Contribute a Field Note</span>
+                <span>{t('hero.contributeBtn', 'Contribute a Field Note')}</span>
               </button>
             </div>
           </div>
@@ -724,7 +694,7 @@ export function Hero({
                 className="cl-serif"
                 style={{ fontSize: '40px', fontWeight: 400, color: '#2A231D', margin: '0 0 6px 0' }}
               >
-                Field Almanac &amp; Festival Themes
+                {t('hero.almanacHeading', 'Field Almanac & Festival Themes')}
               </h2>
               <img
                 src="/stickers/peacock-stamp.png"
@@ -788,7 +758,7 @@ export function Hero({
                     backgroundColor: active ? '#C4923E' : theme.color
                   }}
                 />
-                <span>{theme.label}</span>
+                <span>{t(`cat.${theme.id}`, theme.label)}</span>
               </button>
             );
           })}
@@ -1080,7 +1050,7 @@ export function Hero({
               color: '#7D7062'
             }}
           >
-            No entries match this theme in {activeMonthMeta.month}. Select &ldquo;All Entries&rdquo; above to view the full month.
+            No entries match this theme in {activeMonthMeta.month}. Select &ldquo;All&rdquo; above to view the full month.
           </div>
         )}
       </section>
@@ -1115,7 +1085,7 @@ export function Hero({
                 className="cl-serif"
                 style={{ fontSize: '40px', fontWeight: 400, color: '#2A231D', margin: 0 }}
               >
-                Recent Field Entries by Region
+                {t('hero.recentHeading', 'Recent Field Entries by Region')}
               </h2>
           </div>
 
@@ -1136,7 +1106,7 @@ export function Hero({
           </div>
         </div>
 
-        <div className="cl-grid-3">
+        <div className="cl-grid-4">
           {displayedDispatches.map((festival, idx) => {
             const phrase = festival.culturalContext.regionalPhrases[0];
             const isSpeakingThis = speakingId === festival.id;
@@ -1154,6 +1124,7 @@ export function Hero({
                 key={festival.id}
                 onClick={() => onSelectFestival?.(festival)}
                 className="cl-story-card"
+                style={{ padding: '10px' }}
               >
                 <img
                   src={cardSticker}
@@ -1162,25 +1133,25 @@ export function Hero({
                   className="cl-sticker-cutout"
                   style={{
                     position: 'absolute',
-                    top: '-15px',
-                    right: '-10px',
-                    width: '44px',
+                    top: '-13px',
+                    right: '-8px',
+                    width: '36px',
                     height: 'auto',
                     transform: idx % 2 === 0 ? 'rotate(8deg)' : 'rotate(-7deg)',
                     zIndex: 12
                   }}
                 />
                 <div>
-                  <div className="cl-story-media">
+                  <div className="cl-story-media" style={{ height: '150px' }}>
                     <img src={festival.imageUrl} alt={festival.name} />
                     <span
                       style={{
                         position: 'absolute',
-                        top: '10px',
-                        left: '10px',
-                        padding: '3px 9px',
+                        top: '8px',
+                        left: '8px',
+                        padding: '2px 7px',
                         borderRadius: '4px',
-                        fontSize: '12.5px',
+                        fontSize: '11px',
                         fontWeight: 600,
                         backgroundColor: 'rgba(251, 248, 242, 0.94)',
                         color: '#2A231D',
@@ -1193,11 +1164,11 @@ export function Hero({
                       className="cl-mono"
                       style={{
                         position: 'absolute',
-                        top: '10px',
-                        right: '30px',
-                        padding: '3px 8px',
+                        top: '8px',
+                        right: '24px',
+                        padding: '2px 7px',
                         borderRadius: '4px',
-                        fontSize: '12px',
+                        fontSize: '11px',
                         fontWeight: 700,
                         backgroundColor: 'rgba(36, 56, 47, 0.9)',
                         color: '#FBF8F2'
@@ -1207,30 +1178,29 @@ export function Hero({
                     </span>
                   </div>
 
-                  <div style={{ padding: '16px 8px 10px' }}>
+                  <div style={{ padding: '12px 6px 8px' }}>
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '8px',
-                        marginBottom: '6px',
-                        fontSize: '15px',
+                        gap: '6px',
+                        marginBottom: '5px',
+                        fontSize: '12.5px',
                         color: '#A84A32',
                         fontWeight: 600
                       }}
                     >
                       <span>{festival.category}</span>
-                      <span style={{ color: '#7D7062' }}>{festival.dates}</span>
+                      <span style={{ color: '#7D7062', fontSize: '11.5px' }}>{festival.dates}</span>
                     </div>
 
                     <h3
-                      className="cl-serif"
+                      className="cl-editorial-title"
                       style={{
-                        fontSize: '32px',
-                        fontWeight: 400,
+                        fontSize: '23px',
                         color: '#2A231D',
-                        margin: '0 0 6px 0'
+                        margin: '0 0 5px 0'
                       }}
                     >
                       {festival.name}
@@ -1240,9 +1210,9 @@ export function Hero({
                       <p
                         className="cl-hand-caveat"
                         style={{
-                          fontSize: '24px',
+                          fontSize: '19px',
                           color: '#7A3E2C',
-                          margin: '0 0 8px 0'
+                          margin: '0 0 6px 0'
                         }}
                       >
                         “{phrase.phrase}” — {phrase.translation}
@@ -1251,10 +1221,14 @@ export function Hero({
 
                     <p
                       style={{
-                        fontSize: '16.5px',
+                        fontSize: '13.5px',
                         color: '#5C5044',
-                        lineHeight: 1.6,
-                        margin: 0
+                        lineHeight: 1.5,
+                        margin: 0,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden'
                       }}
                     >
                       {festival.description}
@@ -1264,34 +1238,35 @@ export function Hero({
 
                 <div
                   style={{
-                    padding: '12px 8px 2px',
+                    padding: '10px 6px 2px',
                     borderTop: '1px dashed #D8CBB8',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '8px',
-                    fontSize: '14.5px'
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                    fontSize: '12.5px'
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <button
                       onClick={(e) => handleSpeak(festival, e)}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '5px',
+                        gap: '4px',
                         border: 'none',
                         background: 'transparent',
                         color: '#A84A32',
                         fontWeight: 600,
-                        fontSize: '14.5px',
+                        fontSize: '12.5px',
                         cursor: 'pointer',
                         padding: 0
                       }}
                     >
-                      {isSpeakingThis ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                      <span>{isSpeakingThis ? 'Pause' : 'Audio Note'}</span>
+                      {isSpeakingThis ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                      <span>{isSpeakingThis ? 'Pause' : 'Audio'}</span>
                     </button>
 
                     {onAskAgent && (
@@ -1300,17 +1275,17 @@ export function Hero({
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '4px',
+                          gap: '3px',
                           border: 'none',
                           background: 'transparent',
                           color: '#24382F',
                           fontWeight: 600,
-                          fontSize: '14.5px',
+                          fontSize: '12.5px',
                           cursor: 'pointer',
                           padding: 0
                         }}
                       >
-                        <MessageCircle size={14} style={{ color: '#C4923E' }} />
+                        <MessageCircle size={13} style={{ color: '#C4923E' }} />
                         <span>Guide</span>
                       </button>
                     )}
@@ -1321,16 +1296,16 @@ export function Hero({
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '4px',
+                          gap: '3px',
                           border: 'none',
                           background: 'transparent',
                           color: '#7D7062',
-                          fontSize: '14.5px',
+                          fontSize: '12.5px',
                           cursor: 'pointer',
                           padding: 0
                         }}
                       >
-                        <Compass size={14} />
+                        <Compass size={13} />
                         <span>Map</span>
                       </button>
                     )}
@@ -1341,18 +1316,18 @@ export function Hero({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '4px',
+                      gap: '3px',
                       border: 'none',
                       background: 'transparent',
                       color: '#24382F',
                       fontWeight: 600,
-                      fontSize: '14.5px',
+                      fontSize: '12.5px',
                       cursor: 'pointer',
                       padding: 0
                     }}
                   >
-                    <span>Read Entry</span>
-                    <ArrowUpRight size={14} />
+                    <span>Read</span>
+                    <ArrowUpRight size={13} />
                   </button>
                 </div>
               </article>

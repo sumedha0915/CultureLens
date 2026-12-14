@@ -701,3 +701,270 @@ code {
     display: flex;
   }
 }
+
+/* ---------- 10. EDITORIAL FESTIVAL DISPLAY TITLES & 4-COLUMN GRID ---------- */
+.cl-editorial-title {
+  font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.18 !important;
+}
+
+.cl-grid-4 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .cl-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .cl-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- 11. FULL-STAGE INTERACTIVE ATLAS & FOCUSED SIDEBAR WORKSPACE ---------- */
+.cl-atlas-full-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 620px;
+  background-color: var(--diary-forest);
+  border-radius: 16px;
+  padding: 8px;
+  border: 1.5px solid var(--diary-border-strong);
+  box-shadow: 0 12px 32px rgba(29, 53, 45, 0.14);
+  overflow: hidden;
+  transition: all 220ms ease;
+}
+
+.cl-atlas-focus-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (min-width: 960px) {
+  .cl-atlas-focus-workspace {
+    grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.95fr);
+  }
+  .cl-atlas-focus-workspace.sidebar-left {
+    grid-template-columns: minmax(380px, 0.95fr) minmax(0, 1.15fr);
+  }
+  .cl-atlas-focus-workspace.sidebar-left .cl-atlas-map-panel {
+    order: 2;
+  }
+  .cl-atlas-focus-workspace.sidebar-left .cl-atlas-side-card {
+    order: 1;
+  }
+}
+
+.cl-atlas-side-card {
+  height: 620px;
+  overflow-y: auto;
+  background-color: var(--diary-page);
+  border: 1.5px solid var(--diary-border-strong);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(29, 53, 45, 0.12);
+  animation: cl-sidebar-in 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cl-map-heritage .leaflet-tile-pane {
+  filter: sepia(0.22) saturate(0.88) contrast(0.98) brightness(0.99);
+}
+
+.cl-map-parchment .leaflet-tile-pane {
+  filter: sepia(0.18) contrast(1.03) brightness(1.01);
+}
+
+@keyframes cl-sidebar-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ---------- 12. REALISTIC SPIRAL DESK CALENDAR & 3D PAGE FLIP ---------- */
+.cl-cal-desk-frame {
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #1E3129 0%, #24382F 100%);
+  padding: 16px 14px 20px;
+  box-shadow: 0 20px 44px rgba(32, 26, 20, 0.18), 0 4px 12px rgba(32, 26, 20, 0.1);
+  border: 1.5px solid #1B2B24;
+}
+
+.cl-cal-easel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 10px 16px;
+  color: #F6F1E7;
+}
+
+.cl-cal-rings {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 28px;
+  margin-bottom: -15px;
+  pointer-events: none;
+}
+
+.cl-cal-ring {
+  width: 14px;
+  height: 30px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8F6722 0%, #E7C272 45%, #8F6722 100%);
+  border: 1.5px solid #5D4215;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.36), inset 0 2px 2px rgba(255, 250, 232, 0.65);
+}
+
+.cl-cal-pad-wrap {
+  position: relative;
+  perspective: 1800px;
+  transform-style: preserve-3d;
+}
+
+.cl-cal-stack {
+  position: relative;
+  border-radius: 16px;
+  box-shadow:
+    0 4px 0 -1px #EFE7D8,
+    0 5px 0 -1px #C8B9A3,
+    0 9px 0 -3px #E7DEC9,
+    0 10px 0 -3px #BDAD95,
+    0 16px 28px rgba(20, 30, 25, 0.28);
+}
+
+.cl-cal-sheet {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 26px 22px 22px;
+  transform-origin: top center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  box-shadow: 0 10px 26px rgba(42, 35, 29, 0.14);
+}
+
+.cl-cal-holes {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 14px;
+  margin-bottom: 10px;
+}
+
+.cl-cal-hole {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background-color: #24382F;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.cl-cal-flip-up {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  animation: cl-page-flip-up 680ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+}
+
+.cl-cal-flip-down {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  animation: cl-page-flip-down 680ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.cl-cal-under-shadow {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  border-radius: 16px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(28, 36, 32, 0.34) 0%, rgba(28, 36, 32, 0.08) 65%, transparent 100%);
+  animation: cl-under-shadow 680ms ease forwards;
+}
+
+@keyframes cl-page-flip-up {
+  0% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+    opacity: 1;
+  }
+  45% {
+    transform: rotateX(-55deg);
+    filter: brightness(0.95);
+    opacity: 0.96;
+  }
+  100% {
+    transform: rotateX(-124deg);
+    filter: brightness(0.84);
+    opacity: 0;
+  }
+}
+
+@keyframes cl-page-flip-down {
+  0% {
+    transform: rotateX(-124deg);
+    filter: brightness(0.85);
+    opacity: 0.2;
+  }
+  55% {
+    transform: rotateX(-38deg);
+    filter: brightness(0.96);
+    opacity: 0.92;
+  }
+  100% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cl-under-shadow {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.cl-cal-curl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 10px 2px 14px 10px;
+  background: linear-gradient(135deg, #FBF8F2 0%, #EFE7D8 72%, #D8CBB8 100%);
+  border: 1px solid #C2B29B;
+  color: #24382F;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: -3px -3px 10px rgba(42, 35, 29, 0.09);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.cl-cal-curl:hover {
+  transform: translate(-2px, -3px) rotate(-1deg);
+  box-shadow: -6px -6px 14px rgba(42, 35, 29, 0.16);
+}

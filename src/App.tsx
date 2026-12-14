@@ -12,6 +12,7 @@ import { RealtimeCulturalAgent } from './components/RealtimeCulturalAgent';
 import { AuthModal, AUTH_STORAGE_KEY } from './components/AuthModal';
 import { Festival, Submission, AuthUser } from './types';
 import { localKV } from './utils/supabase/client';
+import { LanguageProvider } from './context/LanguageContext';
 
 const REGION_DEFAULT_COORDS: Record<string, { lat: number; lng: number; state: string }> = {
   Northeast: { lat: 24.8170, lng: 93.9368, state: 'Manipur' },
@@ -23,6 +24,14 @@ const REGION_DEFAULT_COORDS: Record<string, { lat: number; lng: number; state: s
 };
 
 export default function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
+  );
+}
+
+function AppContent() {
   const [currentView, setCurrentView] = useState<
     'home' | 'map' | 'calendar' | 'contribute' | 'dashboard' | 'discovery'
   >('home');
@@ -127,6 +136,7 @@ export default function App() {
         },
         category: 'Community Heritage',
         imageUrl:
+          target.photos?.[0]?.dataUrl ||
           'https://images.unsplash.com/photo-1590906424086-3dbc808fd54b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080',
         verified: true,
         aiConfidence: target.aiConfidence,
@@ -275,6 +285,8 @@ export default function App() {
             onRateFestival={handleRateFestival}
             onAddSubmission={handleAddSubmission}
             onNavigateToDashboard={() => setCurrentView('dashboard')}
+            authUser={authUser}
+            onRequireAuth={() => setIsAuthOpen(true)}
           />
         )}
 

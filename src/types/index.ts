@@ -57,12 +57,14 @@ export interface ConfidenceBreakdown {
 
 export interface AuthUser {
   id: string;
+  uid?: string;
   method: 'google' | 'phone';
   name: string;
-  identifier: string; // Gmail / Google ID or +91 phone number
+  identifier: string; // Email or E.164 phone number
   handle: string;
   avatar: string;
   signedInAt: string;
+  verifiedByServer?: boolean;
 }
 
 export interface VoteComment {
@@ -93,6 +95,10 @@ export interface Submission {
   hasSourceCitation?: boolean;
   visibility?: 'PUBLIC' | 'COMMUNITY_ONLY' | 'RESTRICTED';
   transcriptId?: string;
+  recordingId?: string;
+  audioDataUrl?: string;
+  photos?: { id: string; name: string; dataUrl: string; caption?: string }[];
+  chronicleId?: string;
   extractedData?: {
     name?: string;
     date?: string;

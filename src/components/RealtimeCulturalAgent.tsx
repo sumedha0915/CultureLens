@@ -431,41 +431,6 @@ export function RealtimeCulturalAgent({
 
   return (
     <>
-      {/* FLOATING FIELD GUIDE LAUNCHER PILL (WHEN CLOSED) */}
-      {!isOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '16px',
-            right: '16px',
-            zIndex: 55,
-            display: 'flex',
-            alignItems: 'center'
-          }}
-        >
-          <button
-            onClick={onOpen}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '9px 16px',
-              borderRadius: '999px',
-              backgroundColor: '#24382F',
-              color: '#FBF8F2',
-              border: '1.5px solid #C4923E',
-              boxShadow: '0 8px 24px rgba(36, 56, 47, 0.28)',
-              cursor: 'pointer',
-              fontSize: '13.5px',
-              fontWeight: 600
-            }}
-          >
-            <MessageCircle size={15} style={{ color: '#C4923E' }} />
-            <span>Field Guide</span>
-          </button>
-        </div>
-      )}
-
       {/* SIMPLE FIELD GUIDE PANEL (WHEN OPEN) */}
       {isOpen && (
         <div

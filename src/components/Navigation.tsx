@@ -6,9 +6,11 @@ import {
   Mic,
   MessageCircle,
   LogIn,
-  LogOut
+  LogOut,
+  Globe
 } from 'lucide-react';
 import { AuthUser } from '../types';
+import { SITE_LANGUAGES, SiteLanguageCode, useLanguage } from '../context/LanguageContext';
 
 interface NavigationProps {
   currentView: 'home' | 'map' | 'calendar' | 'contribute' | 'dashboard' | 'discovery';
@@ -33,13 +35,15 @@ export function Navigation({
   onOpenAuth,
   onSignOut
 }: NavigationProps) {
+  const { lang, setLang, t } = useLanguage();
+
   const navItems = [
-    { id: 'home' as const, label: 'Diary', icon: BookOpen },
-    { id: 'map' as const, label: 'Atlas', icon: Map },
-    { id: 'calendar' as const, label: 'Calendar', icon: Calendar },
+    { id: 'home' as const, label: t('nav.diary', 'Diary'), icon: BookOpen },
+    { id: 'map' as const, label: t('nav.atlas', 'Atlas'), icon: Map },
+    { id: 'calendar' as const, label: t('nav.calendar', 'Calendar'), icon: Calendar },
     {
       id: 'contribute' as const,
-      label: 'Contribute',
+      label: t('nav.contribute', 'Contribute'),
       icon: Mic,
       badge: pendingCount
     }
@@ -91,7 +95,7 @@ export function Navigation({
                   whiteSpace: 'nowrap'
                 }}
               >
-                FIELD JOURNAL · VOL. IV
+                {t('nav.journalSub', 'FIELD JOURNAL · VOL. IV')}
               </span>
             </div>
           </div>
@@ -127,8 +131,44 @@ export function Navigation({
             })}
           </nav>
 
-          {/* Right Field Guide + Account Sign In */}
+          {/* Right Language Switcher + Sign In + Field Guide */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 9px',
+                borderRadius: '8px',
+                border: '1px solid #C2B29B',
+                backgroundColor: '#FBF8F2'
+              }}
+              title="Translate website across Indian languages"
+            >
+              <Globe size={14} style={{ color: '#A84A32', flexShrink: 0 }} />
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value as SiteLanguageCode)}
+                aria-label="Translate website language"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#24382F',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  outline: 'none',
+                  paddingRight: '2px'
+                }}
+              >
+                {SITE_LANGUAGES.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {authUser ? (
               <div
                 style={{
@@ -188,7 +228,7 @@ export function Navigation({
                   }}
                 >
                   <LogIn size={14} style={{ color: '#A84A32', flexShrink: 0 }} />
-                  <span>Sign In</span>
+                  <span>{t('nav.signIn', 'Sign In')}</span>
                 </button>
               )
             )}
@@ -213,7 +253,7 @@ export function Navigation({
                 title="Open Cultural Field Guide"
               >
                 <MessageCircle size={15} style={{ color: '#C4923E', flexShrink: 0 }} />
-                <span>Field Guide</span>
+                <span>{t('nav.fieldGuide', 'Field Guide')}</span>
               </button>
             )}
           </div>

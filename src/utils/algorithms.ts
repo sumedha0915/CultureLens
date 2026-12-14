@@ -1,4 +1,6 @@
 import { Festival, Submission, ConfidenceBreakdown } from '../types';
+import { compareIndicSoundex, indicSoundex } from '../services/ai/indicNlp/indicSoundex';
+import { romanizeIndicText, tokenizeIndicText } from '../services/ai/indicNlp/indicNlpProcessor';
 
 // ============================================================================
 // 1. GEOSPATIAL DISCOVERY ALGORITHM (Maps + Spatial DSA)
@@ -418,7 +420,7 @@ export function computeFestivalCalendarMeta(
 
   // Classify festival theme
   let festivalTheme: FestivalThemeId = 'folk_dance';
-  let themeLabel = 'Tribal & Folk Dance';
+  let themeLabel = 'Folk Dance';
   let themeColor = '#B9573C';
 
   if (
@@ -429,7 +431,7 @@ export function computeFestivalCalendarMeta(
     lowerText.includes('sowing')
   ) {
     festivalTheme = 'harvest';
-    themeLabel = 'Agrarian & Harvest';
+    themeLabel = 'Harvest';
     themeColor = '#C99A3B';
   } else if (
     lowerText.includes('desert') ||
@@ -440,7 +442,7 @@ export function computeFestivalCalendarMeta(
     lowerText.includes('mela')
   ) {
     festivalTheme = 'desert_craft';
-    themeLabel = 'Desert & Craft Mela';
+    themeLabel = 'Craft Fairs';
     themeColor = '#9E5A3C';
   } else if (
     lowerText.includes('grove') ||
@@ -450,11 +452,11 @@ export function computeFestivalCalendarMeta(
     lowerText.includes('sacred')
   ) {
     festivalTheme = 'sacred_grove';
-    themeLabel = 'Sacred Grove & Nature';
+    themeLabel = 'Nature';
     themeColor = '#1D352D';
   } else if (isLunisolar) {
     festivalTheme = 'lunar_tithi';
-    themeLabel = 'Lunar Tithi & Temple';
+    themeLabel = 'Temple';
     themeColor = '#1E2436';
   }
 
@@ -566,17 +568,21 @@ const STOP_WORDS = new Set([
 ]);
 
 /**
- * Tokenizes a query and expands it with domain-specific semantic synonyms.
+ * Tokenizes a query (supporting Indic scripts via IndicNLP romanization) and expands it with semantic synonyms.
  */
 export function expandSemanticQuery(rawQuery: string): {
   coreTokens: string[];
   expandedTokens: string[];
 } {
-  const cleaned = rawQuery
+  const indicRomanized = romanizeIndicText(rawQuery);
+  const rawTokens = tokenizeIndicText(rawQuery).filter((t) => t.length > 1 && !STOP_WORDS.has(t.toLowerCase()));
+  const latinTokens = indicRomanized
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((t) => t.length > 1 && !STOP_WORDS.has(t));
+
+  const cleaned = Array.from(new Set([...latinTokens, ...rawTokens.map((t) => t.toLowerCase())]));
 
   const expandedSet = new Set<string>();
   for (const token of cleaned) {
@@ -649,11 +655,20 @@ export function rankFestivalsBySearch(
         bm25Raw += 45;
       }
 
+      const titleWords = titleField.split(/\s+/).filter((w) => w.length > 2);
+
       // Core query token scoring (Field weights: Title=3.0, Geo=2.5, Body=1.2)
       for (const token of coreTokens) {
         let tokenHit = false;
         if (titleField.includes(token)) {
           bm25Raw += 30;
+          tokenHit = true;
+        } else if (
+          token.length >= 4 &&
+          titleWords.some((tw) => compareIndicSoundex(token, tw) >= 1)
+        ) {
+          // LibIndic phonetic spelling/transliteration tolerance (e.g. Vaisakhi <-> Baisakhi)
+          bm25Raw += 20;
           tokenHit = true;
         }
         if (geoField.includes(token)) {
@@ -865,9 +880,20 @@ export function detectDuplicateFestival(
 
   let maxSim = 0;
   let matchedName: string | null = null;
+  const romanizedInput = romanizeIndicText(festivalName);
 
   for (const fest of existingFestivals) {
-    const nameSim = computeStringSimilarity(festivalName, fest.name);
+    const trigramSim = Math.max(
+      computeStringSimilarity(festivalName, fest.name),
+      computeStringSimilarity(romanizedInput, fest.name)
+    );
+    const firstSubWord = romanizedInput.split(/\s+/)[0] || romanizedInput;
+    const firstFestWord = fest.name.split(/\s+/)[0] || fest.name;
+    const phoneticMatch =
+      compareIndicSoundex(firstSubWord, firstFestWord) >= 1 ||
+      (indicSoundex(romanizedInput) === indicSoundex(fest.name) && romanizedInput.length >= 4);
+    const nameSim = phoneticMatch ? Math.max(trigramSim, 0.72) : trigramSim;
+
     const locSim = locationPlace
       ? computeStringSimilarity(locationPlace, `${fest.location.place} ${fest.state}`)
       : 0;

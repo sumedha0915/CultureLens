@@ -7,7 +7,11 @@ import {
   Navigation as NavigationIcon,
   Search,
   Crosshair,
-  Radar
+  Radar,
+  X,
+  ArrowRight,
+  PanelLeft,
+  PanelRight
 } from 'lucide-react';
 import { Festival } from '../types';
 import { getFestivalRating } from '../data/mockData';
@@ -17,6 +21,9 @@ import {
   checkGeofenceStatus,
   REFERENCE_HUBS
 } from '../utils/algorithms';
+import { compareIndicSoundex } from '../services/ai/indicNlp/indicSoundex';
+import { romanizeIndicText } from '../services/ai/indicNlp/indicNlpProcessor';
+import { useLanguage } from '../context/LanguageContext';
 import { StarRating } from './StarRating';
 
 declare global {
@@ -33,23 +40,30 @@ interface MapDiscoveryProps {
   onToggleBookmark: (festivalId: string) => void;
 }
 
-type MapTileStyle = 'google-terrain' | 'google-roadmap' | 'google-hybrid';
+type MapTileStyle = 'heritage-atlas' | 'parchment-minimal' | 'terrain-relief' | 'satellite';
 
 const TILE_LAYERS: Record<
   MapTileStyle,
-  { name: string; url: string; attribution: string }
+  { name: string; url: string; attribution: string; className?: string }
 > = {
-  'google-terrain': {
-    name: 'Atlas Map',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors'
-  },
-  'google-roadmap': {
-    name: 'Topographic',
+  'heritage-atlas': {
+    name: 'Heritage Atlas',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri'
+    attribution: 'Tiles &copy; Esri, USGS, NOAA',
+    className: 'cl-map-heritage'
   },
-  'google-hybrid': {
+  'parchment-minimal': {
+    name: 'Parchment',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
+    className: 'cl-map-parchment'
+  },
+  'terrain-relief': {
+    name: 'Terrain',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; National Geographic, Esri'
+  },
+  satellite: {
     name: 'Satellite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri'
@@ -68,9 +82,10 @@ export function MapDiscovery({
   const userMarkerRef = useRef<any>(null);
   const radiusCircleRef = useRef<any>(null);
 
+  const { t } = useLanguage();
   const [selectedRegion, setSelectedRegion] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [tileStyle, setTileStyle] = useState<MapTileStyle>('google-terrain');
+  const [tileStyle, setTileStyle] = useState<MapTileStyle>('heritage-atlas');
   const [userLocation, setUserLocation] = useState<{
     lat: number;
     lng: number;
@@ -80,6 +95,7 @@ export function MapDiscovery({
   const [isLocating, setIsLocating] = useState(false);
   const [speakingFestivalId, setSpeakingFestivalId] = useState<string | null>(null);
   const [activeFestival, setActiveFestival] = useState<Festival | null>(null);
+  const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('right');
 
   const regions = ['All', 'Northeast', 'North', 'West', 'East', 'Central', 'South'];
 
@@ -110,12 +126,18 @@ export function MapDiscovery({
         }
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
+          const romanQ = romanizeIndicText(searchQuery).toLowerCase();
+          const haystack = `${f.name} ${f.state} ${f.location.place} ${f.category} ${f.geohash}`.toLowerCase();
+          const soundexHit =
+            q.length >= 4 &&
+            f.name
+              .toLowerCase()
+              .split(/\s+/)
+              .some((w) => compareIndicSoundex(romanQ || q, w) >= 1);
           return (
-            f.name.toLowerCase().includes(q) ||
-            f.state.toLowerCase().includes(q) ||
-            f.location.place.toLowerCase().includes(q) ||
-            f.category.toLowerCase().includes(q) ||
-            f.geohash.includes(q)
+            haystack.includes(q) ||
+            (romanQ.length >= 2 && haystack.includes(romanQ)) ||
+            soundexHit
           );
         }
         return true;
@@ -165,7 +187,7 @@ export function MapDiscovery({
       zoomControl: false
     });
 
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
     tileLayerRef.current = L.tileLayer(TILE_LAYERS[tileStyle].url, {
       attribution: TILE_LAYERS[tileStyle].attribution,
@@ -240,27 +262,22 @@ export function MapDiscovery({
 
     filteredFestivals.forEach((festival) => {
       const isSelected = activeFestival?.id === festival.id;
-      const size = isSelected ? 34 : 26;
+      const w = isSelected ? 34 : 26;
+      const h = isSelected ? 42 : 34;
 
       const icon = L.divIcon({
         className: 'festival-pin',
         html: `
-          <div style="
-            width:${size}px;
-            height:${size}px;
-            border-radius:9999px;
-            background:${isSelected ? '#1D352D' : '#B9573C'};
-            border:2.5px solid ${isSelected ? '#C99A3B' : '#F7F2E8'};
-            box-shadow:0 3px 10px rgba(29,53,45,0.3);
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            color:#F7F2E8;
-            font-size:10px;
-          ">●</div>
+          <svg width="${w}" height="${h}" viewBox="0 0 28 36" fill="none" style="filter: drop-shadow(0 4px 8px rgba(29,53,45,0.32));">
+            <path d="M14 2C7.92 2 3 6.92 3 13C3 21.2 14 34 14 34C14 34 25 21.2 25 13C25 6.92 20.08 2 14 2Z"
+              fill="${isSelected ? '#24382F' : '#A84A32'}"
+              stroke="${isSelected ? '#C4923E' : '#FBF8F2'}"
+              stroke-width="2.2" />
+            <circle cx="14" cy="13" r="4.5" fill="${isSelected ? '#C4923E' : '#FBF8F2'}" />
+          </svg>
         `,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2]
+        iconSize: [w, h],
+        iconAnchor: [w / 2, h - 2]
       });
 
       const marker = L.marker([festival.location.lat, festival.location.lng], { icon });
@@ -293,6 +310,19 @@ export function MapDiscovery({
       });
     }
   }, [focusedFestivalId, festivals]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      mapInstanceRef.current?.invalidateSize();
+      if (activeFestival) {
+        mapInstanceRef.current?.panTo(
+          [activeFestival.location.lat, activeFestival.location.lng],
+          { animate: true }
+        );
+      }
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [activeFestival, sidebarSide]);
 
   const handleLocateMe = () => {
     if (!('geolocation' in navigator)) return;
@@ -362,43 +392,127 @@ export function MapDiscovery({
               marginBottom: '4px'
             }}
           >
-            THE CULTURAL ATLAS · HAVERSINE &amp; GEOHASH INDEX
+            {t('atlas.kicker', 'THE CULTURAL ATLAS · HAVERSINE & GEOHASH INDEX')}
           </span>
           <h1
             className="cl-serif"
             style={{ fontSize: '32px', fontWeight: 600, color: '#1D352D', margin: 0 }}
           >
-            Interactive Heritage Map
+            {t('atlas.title', 'Interactive Heritage Map')}
           </h1>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              backgroundColor: '#FBF9F4',
-              border: '1px solid #DDD3C2',
-              borderRadius: '10px',
-              padding: '7px 12px',
-              width: '240px'
-            }}
-          >
-            <Search size={15} style={{ color: '#7C7467' }} />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search festival, state, geohash..."
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', position: 'relative' }}>
+          <div style={{ position: 'relative' }}>
+            <div
               style={{
-                border: 'none',
-                background: 'transparent',
-                fontSize: '12.5px',
-                color: '#1D352D',
-                outline: 'none',
-                width: '100%'
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                backgroundColor: '#FBF9F4',
+                border: '1px solid #DDD3C2',
+                borderRadius: '10px',
+                padding: '7px 12px',
+                width: '260px'
               }}
-            />
+            >
+              <Search size={15} style={{ color: '#7C7467' }} />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search place, festival, geohash..."
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  fontSize: '13px',
+                  color: '#1D352D',
+                  outline: 'none',
+                  width: '100%'
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#7C7467',
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'inline-flex'
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {searchQuery.trim().length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  right: 0,
+                  marginTop: '6px',
+                  zIndex: 520,
+                  backgroundColor: '#FBF8F2',
+                  border: '1.5px solid #C2B29B',
+                  borderRadius: '12px',
+                  boxShadow: '0 14px 30px rgba(29, 53, 45, 0.18)',
+                  maxHeight: '280px',
+                  overflowY: 'auto'
+                }}
+              >
+                {filteredFestivals.length > 0 ? (
+                  filteredFestivals.slice(0, 6).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveFestival(f);
+                        setSearchQuery('');
+                        mapInstanceRef.current?.flyTo([f.location.lat, f.location.lng], 7, {
+                          duration: 0.7
+                        });
+                      }}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        border: 'none',
+                        borderBottom: '1px solid #EFE7D8',
+                        backgroundColor: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px'
+                      }}
+                    >
+                      <div>
+                        <span
+                          className="cl-editorial-title"
+                          style={{ display: 'block', fontSize: '17px', color: '#1D352D' }}
+                        >
+                          {f.name}
+                        </span>
+                        <span style={{ fontSize: '12px', color: '#7C7467' }}>
+                          {f.location.place}
+                        </span>
+                      </div>
+                      <ArrowRight size={14} style={{ color: '#A84A32', flexShrink: 0 }} />
+                    </button>
+                  ))
+                ) : (
+                  <div style={{ padding: '12px', fontSize: '12.5px', color: '#7C7467' }}>
+                    No matching locations found.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <button
@@ -408,7 +522,7 @@ export function MapDiscovery({
             style={{ padding: '8px 15px', fontSize: '12.5px', borderRadius: '10px' }}
           >
             <Crosshair size={15} />
-            <span>{isLocating ? 'Locating...' : 'Near Me'}</span>
+            <span>{isLocating ? 'Locating...' : t('atlas.nearMe', 'Near Me')}</span>
           </button>
         </div>
       </div>
@@ -510,190 +624,58 @@ export function MapDiscovery({
         </div>
       </div>
 
-      {/* Zero-Overlap Split Workspace: Left Scrollable List + Right Interactive Map */}
-      <div className="cl-atlas-split">
-        {/* Left List */}
-        <div className="cl-atlas-list">
-          <div className="cl-atlas-list-scroll">
-          {filteredFestivals.map((festival) => {
-            const isSelected = activeFestival?.id === festival.id;
-            const { stars, rating } = getFestivalRating(festival);
-            return (
-              <div
-                key={festival.id}
-                onClick={() => {
-                  setActiveFestival(festival);
-                  mapInstanceRef.current?.flyTo(
-                    [festival.location.lat, festival.location.lng],
-                    7,
-                    { duration: 0.7 }
-                  );
-                }}
-                style={{
-                  padding: '16px',
-                  borderRadius: '14px',
-                  cursor: 'pointer',
-                  backgroundColor: isSelected ? '#DFE6D8' : '#FBF9F4',
-                  border: isSelected ? '1.5px solid #1D352D' : '1px solid #DDD3C2',
-                  transition: 'all 150ms ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <h3 className="cl-serif" style={{ fontSize: '18px', fontWeight: 600, color: '#1D352D', margin: 0 }}>
-                        {festival.name}
-                      </h3>
-                      <span className="cl-mono" style={{ fontSize: '10px', color: '#7C7467' }}>
-                        #{festival.geohash}
-                      </span>
-                    </div>
-                    <p style={{ fontSize: '12px', color: '#7C7467', margin: '3px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <MapPin size={13} style={{ color: '#B9573C' }} />
-                      <span>{festival.location.place}</span>
-                      {festival.distanceKm !== null && (
-                        <span style={{ color: '#B9573C', fontWeight: 600 }}>
-                          · {festival.distanceKm} km
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <StarRating stars={stars} rating={rating} />
-                </div>
-
-                {festival.geofence.insideGeofence && (
-                  <div
-                    style={{
-                      margin: '8px 0',
-                      padding: '5px 10px',
-                      borderRadius: '6px',
-                      backgroundColor: '#1D352D',
-                      color: '#F7F2E8',
-                      fontSize: '11px',
-                      fontWeight: 500
-                    }}
-                  >
-                    {festival.geofence.zoneLabel}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: '#7C7467', marginBottom: '8px' }}>
-                  <Calendar size={13} style={{ color: '#C99A3B' }} />
-                  <span>{festival.dates}</span>
-                </div>
-
-                <p style={{ fontSize: '12.5px', color: '#4E4940', lineHeight: 1.5, margin: '0 0 12px 0' }}>
-                  {festival.description}
-                </p>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingTop: '10px',
-                    borderTop: '1px solid #DDD3C2'
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span
-                    style={{
-                      padding: '3px 9px',
-                      borderRadius: '6px',
-                      fontSize: '11px',
-                      backgroundColor: '#EDE5D6',
-                      color: '#1D352D',
-                      fontWeight: 500
-                    }}
-                  >
-                    {festival.category}
-                  </span>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <button
-                      onClick={() => speakNarrative(festival)}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: '#B9573C',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: 0
-                      }}
-                    >
-                      {speakingFestivalId === festival.id ? (
-                        <>
-                          <VolumeX size={14} /> Stop
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 size={14} /> Listen
-                        </>
-                      )}
-                    </button>
-                    <button
-                      onClick={() => onSelectFestival(festival)}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: '#1D352D',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        padding: 0
-                      }}
-                    >
-                      Open Story →
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-          </div>
-        </div>
-
-        {/* Right Map Box */}
-        <div className="cl-atlas-map-box">
+      {/* Full-Width Map when idle -> Minimized Map + Focused Side Panel when a festival pin is clicked */}
+      <div
+        className={
+          activeFestival
+            ? `cl-atlas-focus-workspace ${sidebarSide === 'left' ? 'sidebar-left' : ''}`
+            : ''
+        }
+      >
+        <div
+          className={`cl-atlas-full-stage cl-atlas-map-panel ${TILE_LAYERS[tileStyle].className || ''}`}
+        >
           <div
             style={{
-              backgroundColor: '#1E2436',
-              color: '#F7F2E8',
-              padding: '10px 16px',
+              backgroundColor: '#24382F',
+              color: '#FBF8F2',
+              padding: '10px 14px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px',
               fontSize: '11px',
-              borderBottom: '1px solid rgba(201,154,59,0.25)'
+              borderBottom: '1px solid rgba(196, 146, 62, 0.3)'
             }}
           >
-            <span className="cl-mono" style={{ color: '#C99A3B' }}>
-              ATLAS PROJECTION · WGS84 · {filteredFestivals.length} PINS ACTIVE
+            <span className="cl-mono" style={{ color: '#D5A64B', fontWeight: 700 }}>
+              {activeFestival
+                ? `FOCUSED: ${activeFestival.name.toUpperCase()} (${filteredFestivals.length} PINS)`
+                : `HERITAGE ATLAS · ${filteredFestivals.length} PINS · CLICK ANY PIN TO FOCUS`}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              {(['google-terrain', 'google-roadmap', 'google-hybrid'] as MapTileStyle[]).map(
-                (style) => (
-                  <button
-                    key={style}
-                    onClick={() => setTileStyle(style)}
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: '11px',
-                      backgroundColor: tileStyle === style ? '#B9573C' : 'transparent',
-                      color: tileStyle === style ? '#F7F2E8' : '#EDE5D6'
-                    }}
-                  >
-                    {TILE_LAYERS[style].name}
-                  </button>
-                )
-              )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+              {(
+                ['heritage-atlas', 'parchment-minimal', 'terrain-relief', 'satellite'] as MapTileStyle[]
+              ).map((style) => (
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => setTileStyle(style)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    backgroundColor: tileStyle === style ? '#A84A32' : 'transparent',
+                    color: tileStyle === style ? '#FBF8F2' : '#E3E8DD'
+                  }}
+                >
+                  {TILE_LAYERS[style].name}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -702,87 +684,341 @@ export function MapDiscovery({
             style={{
               width: '100%',
               flex: 1,
-              minHeight: '540px',
+              minHeight: '550px',
               borderRadius: '0 0 10px 10px',
               overflow: 'hidden',
               zIndex: 10
             }}
           />
+        </div>
 
-          {activeFestival && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '14px',
-                left: '14px',
-                right: '54px',
-                zIndex: 400,
-                backgroundColor: 'rgba(251, 249, 244, 0.96)',
-                backdropFilter: 'blur(8px)',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: '1px solid #DDD3C2',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.16)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px'
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h4 className="cl-serif" style={{ fontSize: '16px', fontWeight: 600, color: '#1D352D', margin: 0 }}>
-                    {activeFestival.name}
-                  </h4>
+        {/* Focused Side Tab (Left or Right Dockable) Paired with Minimized Map */}
+        {activeFestival && (() => {
+          const { stars, rating } = getFestivalRating(activeFestival);
+          const geohash = encodeGeohash(activeFestival.location.lat, activeFestival.location.lng, 6);
+          const activeDistKm = userLocation
+            ? calculateHaversineKm(
+                userLocation.lat,
+                userLocation.lng,
+                activeFestival.location.lat,
+                activeFestival.location.lng
+              )
+            : null;
+          const activeGeofence = checkGeofenceStatus(activeDistKm);
+          const phrase = activeFestival.culturalContext.regionalPhrases[0];
+          const nearbySites = festivals
+            .filter((f) => f.id !== activeFestival.id)
+            .map((f) => ({
+              festival: f,
+              distKm: calculateHaversineKm(
+                activeFestival.location.lat,
+                activeFestival.location.lng,
+                f.location.lat,
+                f.location.lng
+              )
+            }))
+            .sort((a, b) => a.distKm - b.distKm)
+            .slice(0, 3);
+
+          return (
+            <aside className="cl-atlas-side-card" aria-label={`${activeFestival.name} location sidebar`}>
+              <div style={{ position: 'relative', height: '190px', overflow: 'hidden' }}>
+                <img
+                  src={activeFestival.imageUrl}
+                  alt={activeFestival.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: 'linear-gradient(to top, rgba(24, 36, 30, 0.72), transparent 55%)'
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '12px',
+                    left: '12px',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(251, 248, 242, 0.94)',
+                    color: '#24382F',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    border: '1px solid #C2B29B'
+                  }}
+                >
+                  {activeFestival.region} · {activeFestival.state}
+                </span>
+
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '10px',
+                    right: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSidebarSide((prev) => (prev === 'right' ? 'left' : 'right'))}
+                    title={sidebarSide === 'right' ? 'Move sidebar to Left' : 'Move sidebar to Right'}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '999px',
+                      border: '1px solid #C2B29B',
+                      backgroundColor: 'rgba(251, 248, 242, 0.95)',
+                      color: '#24382F',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {sidebarSide === 'right' ? <PanelLeft size={13} /> : <PanelRight size={13} />}
+                    <span>{sidebarSide === 'right' ? 'Dock Left' : 'Dock Right'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveFestival(null)}
+                    aria-label="Close location sidebar"
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '999px',
+                      border: '1px solid #C2B29B',
+                      backgroundColor: 'rgba(251, 248, 242, 0.95)',
+                      color: '#1D352D',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <span
+                  className="cl-mono"
+                  style={{
+                    position: 'absolute',
+                    bottom: '10px',
+                    left: '12px',
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    backgroundColor: 'rgba(36, 56, 47, 0.9)',
+                    color: '#FBF8F2',
+                    fontSize: '10.5px',
+                    fontWeight: 700
+                  }}
+                >
+                  #{geohash} · {activeFestival.aiConfidence}% Verified
+                </span>
+              </div>
+
+              <div style={{ padding: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+                  <span
+                    style={{
+                      padding: '3px 10px',
+                      borderRadius: '999px',
+                      backgroundColor: '#EFE7D8',
+                      color: '#A84A32',
+                      fontSize: '11.5px',
+                      fontWeight: 700
+                    }}
+                  >
+                    {activeFestival.category}
+                  </span>
+                  <StarRating stars={stars} rating={rating} />
+                </div>
+
+                <h3
+                  className="cl-editorial-title"
+                  style={{
+                    fontSize: '32px',
+                    color: '#1D352D',
+                    margin: '0 0 8px 0'
+                  }}
+                >
+                  {activeFestival.name}
+                </h3>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px', fontSize: '13.5px', color: '#5C5044' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <MapPin size={14} style={{ color: '#B9573C', flexShrink: 0 }} />
+                    <span>
+                      {activeFestival.location.place}
+                      {activeDistKm !== null && (
+                        <strong style={{ color: '#A84A32' }}> · {activeDistKm} km away</strong>
+                      )}
+                    </span>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Calendar size={14} style={{ color: '#C99A3B', flexShrink: 0 }} />
+                    <span>{activeFestival.dates}</span>
+                  </span>
+                </div>
+
+                {activeGeofence.insideGeofence && (
+                  <div
+                    style={{
+                      marginBottom: '12px',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      backgroundColor: '#24382F',
+                      color: '#FBF8F2',
+                      fontSize: '11.5px',
+                      fontWeight: 600
+                    }}
+                  >
+                    {activeGeofence.zoneLabel}
+                  </div>
+                )}
+
+                {phrase && (
+                  <p
+                    className="cl-hand-caveat"
+                    style={{
+                      fontSize: '21px',
+                      color: '#7A3E2C',
+                      borderLeft: '2.5px solid #A84A32',
+                      paddingLeft: '10px',
+                      margin: '0 0 12px 0'
+                    }}
+                  >
+                    “{phrase.phrase}” — {phrase.translation}
+                  </p>
+                )}
+
+                <p style={{ fontSize: '14.5px', color: '#4E4940', lineHeight: 1.6, margin: '0 0 16px 0' }}>
+                  {activeFestival.description}
+                </p>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: '8px',
+                    paddingBottom: '16px',
+                    borderBottom: '1px dashed #D8CBB8'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => speakNarrative(activeFestival)}
+                    className="cl-btn-secondary"
+                    style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                  >
+                    {speakingFestivalId === activeFestival.id ? (
+                      <>
+                        <VolumeX size={14} />
+                        <span>Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={14} style={{ color: '#B9573C' }} />
+                        <span>Listen</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${activeFestival.location.lat},${activeFestival.location.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cl-btn-secondary"
+                    style={{ padding: '7px 12px', fontSize: '12.5px', textDecoration: 'none' }}
+                  >
+                    <NavigationIcon size={13} style={{ color: '#B9573C' }} />
+                    <span>Directions</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectFestival(activeFestival)}
+                    className="cl-btn-primary"
+                    style={{ padding: '8px 14px', fontSize: '12.5px', marginLeft: 'auto' }}
+                  >
+                    <span>Open Story</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+
+                {/* Nearby Cultural Places */}
+                <div style={{ paddingTop: '14px' }}>
                   <span
                     className="cl-mono"
                     style={{
-                      fontSize: '10px',
-                      backgroundColor: '#EDE5D6',
-                      color: '#1D352D',
-                      padding: '2px 6px',
-                      borderRadius: '4px'
+                      display: 'block',
+                      fontSize: '10.5px',
+                      letterSpacing: '0.12em',
+                      color: '#7C7467',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      marginBottom: '8px'
                     }}
                   >
-                    #{encodeGeohash(activeFestival.location.lat, activeFestival.location.lng, 6)}
+                    Nearby Cultural Sites
                   </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {nearbySites.map(({ festival: near, distKm }) => (
+                      <button
+                        key={near.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveFestival(near);
+                          mapInstanceRef.current?.flyTo([near.location.lat, near.location.lng], 7, {
+                            duration: 0.7
+                          });
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '9px 11px',
+                          borderRadius: '10px',
+                          border: '1px solid #DFD5C5',
+                          backgroundColor: '#F6F1E7',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px'
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <span
+                            className="cl-editorial-title"
+                            style={{ display: 'block', fontSize: '16px', color: '#1D352D' }}
+                          >
+                            {near.name}
+                          </span>
+                          <span style={{ fontSize: '11.5px', color: '#7C7467' }}>
+                            {near.location.place}
+                          </span>
+                        </div>
+                        <span
+                          className="cl-mono"
+                          style={{ fontSize: '11px', fontWeight: 700, color: '#A84A32', flexShrink: 0 }}
+                        >
+                          {distKm} km
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p style={{ fontSize: '12px', color: '#7C7467', margin: '2px 0 0 0' }}>
-                  {activeFestival.location.place} · {activeFestival.dates}
-                </p>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${activeFestival.location.lat},${activeFestival.location.lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    padding: '6px 11px',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    border: '1px solid #DDD3C2',
-                    color: '#1D352D',
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    backgroundColor: '#F7F2E8'
-                  }}
-                >
-                  <NavigationIcon size={12} style={{ color: '#B9573C' }} />
-                  <span>Directions</span>
-                </a>
-                <button
-                  onClick={() => onSelectFestival(activeFestival)}
-                  className="cl-btn-primary"
-                  style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
-                >
-                  Story
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+            </aside>
+          );
+        })()}
       </div>
     </div>
   );
