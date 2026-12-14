@@ -23,7 +23,7 @@ import { romanizeIndicText } from '../services/ai/indicNlp/indicNlpProcessor';
 import {
   encodeGeohash,
   computeFestivalCalendarMeta,
-  MONTH_FESTIVAL_THEMES,
+  getYearMonthThemes,
   FestivalThemeId
 } from '../utils/algorithms';
 import { speakWithSarvamBulbulV4, stopSarvamVoice } from '../utils/sarvamVoice';
@@ -56,19 +56,23 @@ export function Hero({
   onAskAgent,
   onNavigate
 }: HeroProps) {
-  const { t } = useLanguage();
+  const { t, tMonth, tRegion, tCategory, tFestivalName, tState } = useLanguage();
   const spotlightList = festivals.slice(0, 6);
   const [deckIdx, setDeckIdx] = useState(0);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [activeRegion, setActiveRegion] = useState<string>('All');
   const [quickFilter, setQuickFilter] = useState<string>('');
-  const [calendarMonthIdx, setCalendarMonthIdx] = useState<number>(10); // November default
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [calendarYear, setCalendarYear] = useState<number>(() => new Date().getFullYear());
+  const [calendarMonthIdx, setCalendarMonthIdx] = useState<number>(() => new Date().getMonth());
   const [calendarThemeFilter, setCalendarThemeFilter] = useState<'all' | FestivalThemeId>('all');
 
   const currentDeck = spotlightList[deckIdx] || festivals[0];
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
     return () => {
+      window.clearInterval(timer);
       stopSarvamVoice();
     };
   }, []);
@@ -93,12 +97,14 @@ export function Hero({
 
   const regions = ['All', 'Northeast', 'North', 'West', 'South', 'Central', 'East'];
 
-  // Enrich all festivals with calendar & festival-theme metadata
+  const yearMonthThemes = useMemo(() => getYearMonthThemes(calendarYear), [calendarYear]);
+
+  // Enrich all festivals with calendar & festival-theme metadata for selected year
   const enrichedCalendarFestivals = useMemo(() => {
     return festivals
       .map((festival) => ({
         festival,
-        meta: computeFestivalCalendarMeta(festival)
+        meta: computeFestivalCalendarMeta(festival, now, calendarYear)
       }))
       .filter(({ meta }) => {
         if (calendarThemeFilter !== 'all' && meta.festivalTheme !== calendarThemeFilter) {
@@ -106,7 +112,7 @@ export function Hero({
         }
         return true;
       });
-  }, [festivals, calendarThemeFilter]);
+  }, [festivals, calendarThemeFilter, calendarYear, now]);
 
   const calendarByMonth = useMemo(() => {
     return enrichedCalendarFestivals.reduce((acc, item) => {
@@ -117,7 +123,7 @@ export function Hero({
     }, {} as Record<number, typeof enrichedCalendarFestivals>);
   }, [enrichedCalendarFestivals]);
 
-  const activeMonthMeta = MONTH_FESTIVAL_THEMES[calendarMonthIdx];
+  const activeMonthMeta = yearMonthThemes[calendarMonthIdx];
   const activeMonthFestivals = calendarByMonth[calendarMonthIdx] || [];
 
   const displayedDispatches = useMemo(() => {
@@ -541,8 +547,8 @@ export function Hero({
               >
                 Catalogued Folios
               </span>
-              <span className="cl-serif" style={{ fontSize: '34px', fontWeight: 400, color: '#2A231D', display: 'block' }}>
-                {festivals.length} Traditions
+              <span className="cl-serif" style={{ fontSize: '30px', fontWeight: 500, color: '#2A231D', display: 'block' }}>
+                {festivals.length} {t('hero.statTraditions', 'Verified Traditions')}
               </span>
               <span style={{ fontSize: '14.5px', color: '#5C5044', display: 'block' }}>
                 Oral histories &amp; ritual etiquette
@@ -567,8 +573,8 @@ export function Hero({
               >
                 Cartographic Span
               </span>
-              <span className="cl-serif" style={{ fontSize: '34px', fontWeight: 400, color: '#2A231D', display: 'block' }}>
-                16 States &amp; UTs
+              <span className="cl-serif" style={{ fontSize: '30px', fontWeight: 500, color: '#2A231D', display: 'block' }}>
+                16 {t('hero.statStates', 'States & UTs')}
               </span>
               <span style={{ fontSize: '14.5px', color: '#5C5044', display: 'block' }}>
                 Haversine + Base32 Geohash indexed
@@ -593,8 +599,8 @@ export function Hero({
               >
                 Linguistic Fieldwork
               </span>
-              <span className="cl-serif" style={{ fontSize: '34px', fontWeight: 400, color: '#2A231D', display: 'block' }}>
-                15+ Languages
+              <span className="cl-serif" style={{ fontSize: '30px', fontWeight: 500, color: '#2A231D', display: 'block' }}>
+                15+ {t('hero.statLanguages', 'Regional Languages')}
               </span>
               <span style={{ fontSize: '14.5px', color: '#5C5044', display: 'block' }}>
                 Dialect glossaries &amp; voice notes
@@ -709,15 +715,57 @@ export function Hero({
             </p>
           </div>
 
-          <button
-            onClick={() => onNavigate?.('calendar')}
-            className="cl-btn-forest"
-            style={{ padding: '11px 18px', fontSize: '14.5px' }}
-          >
-            <Calendar size={15} style={{ color: '#C4923E' }} />
-            <span>Open Full Monthly Matrix</span>
-            <ArrowUpRight size={15} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <select
+              value={calendarYear}
+              onChange={(e) => setCalendarYear(Number(e.target.value))}
+              aria-label="Select almanac year"
+              style={{
+                padding: '9px 12px',
+                borderRadius: '10px',
+                border: '1px solid #C2B29B',
+                backgroundColor: '#EFE7D8',
+                color: '#24382F',
+                fontSize: '13.5px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {[2025, 2026, 2027, 2028, 2029, 2030].map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setCalendarYear(now.getFullYear());
+                setCalendarMonthIdx(now.getMonth());
+              }}
+              style={{
+                padding: '9px 12px',
+                borderRadius: '10px',
+                border: '1px solid #A84A32',
+                backgroundColor: '#FBF8F2',
+                color: '#A84A32',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {t('calendar.today', 'Today')}
+            </button>
+            <button
+              onClick={() => onNavigate?.('calendar')}
+              className="cl-btn-forest"
+              style={{ padding: '11px 18px', fontSize: '14.5px' }}
+            >
+              <Calendar size={15} style={{ color: '#C4923E' }} />
+              <span>{t('hero.viewFullCalendar', 'Open Full Calendar →')}</span>
+              <ArrowUpRight size={15} />
+            </button>
+          </div>
         </div>
 
         {/* Festival Theme Filter Pills */}
@@ -773,7 +821,7 @@ export function Hero({
             marginBottom: '20px'
           }}
         >
-          {MONTH_FESTIVAL_THEMES.map((m) => {
+          {yearMonthThemes.map((m) => {
             const count = (calendarByMonth[m.index] || []).length;
             const active = calendarMonthIdx === m.index;
             return (
@@ -794,8 +842,8 @@ export function Hero({
                   gap: '2px'
                 }}
               >
-                <span className="cl-serif" style={{ fontSize: '17px', fontWeight: 700 }}>
-                  {m.short}
+                <span className="cl-serif" style={{ fontSize: '17px', fontWeight: 600 }}>
+                  {tMonth(m.index, true)}
                 </span>
                 <span
                   style={{
@@ -869,7 +917,7 @@ export function Hero({
               className="cl-serif"
               style={{ fontSize: '28px', fontWeight: 400, color: '#2A231D', margin: '0 0 6px 0' }}
             >
-              {activeMonthMeta.month} — {activeMonthMeta.themeTitle}
+              {tMonth(calendarMonthIdx)} {calendarYear} — {activeMonthMeta.themeTitle}
             </h3>
             <p style={{ fontSize: '15.5px', color: '#5C5044', margin: 0, lineHeight: 1.6 }}>
               {activeMonthMeta.themeSubtitle}
@@ -892,7 +940,7 @@ export function Hero({
               }}
             >
               <Sun size={14} style={{ color: '#C4923E' }} />
-              Purnima: {activeMonthMeta.short} {activeMonthMeta.purnimaDay}
+              {t('calendar.purnima', 'Purnima')}: {tMonth(calendarMonthIdx, true)} {activeMonthMeta.purnimaDay}
             </span>
             <span
               style={{
@@ -909,7 +957,7 @@ export function Hero({
               }}
             >
               <Moon size={14} style={{ color: '#A84A32' }} />
-              Amavasya: {activeMonthMeta.short} {activeMonthMeta.amavasyaDay}
+              {t('calendar.amavasya', 'Amavasya')}: {tMonth(calendarMonthIdx, true)} {activeMonthMeta.amavasyaDay}
             </span>
           </div>
         </div>
@@ -958,38 +1006,56 @@ export function Hero({
                         }}
                       >
                         <span style={{ display: 'block', fontSize: '9px', opacity: 0.9 }}>
-                          {activeMonthMeta.short.toUpperCase()}
+                          {tMonth(calendarMonthIdx, true).toUpperCase()}
                         </span>
                         <span style={{ fontSize: '12.5px', fontWeight: 700 }}>
-                          {meta.startDay}–{meta.endDay}
+                          {meta.startDay === meta.endDay
+                            ? meta.startDay
+                            : `${meta.startDay}–${meta.endDay}`}
                         </span>
                       </div>
 
                       <div>
-                        <span
-                          style={{
-                            display: 'inline-block',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            backgroundColor: '#EFE7D8',
-                            color: '#5C5044',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            marginBottom: '3px'
-                          }}
-                        >
-                          {meta.themeLabel}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginBottom: '3px' }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              backgroundColor: '#EFE7D8',
+                              color: '#5C5044',
+                              fontSize: '12px',
+                              fontWeight: 600
+                            }}
+                          >
+                            {t(`cat.${meta.festivalTheme}`, meta.themeLabel)}
+                          </span>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                              backgroundColor: meta.dateStatus === 'verified' ? '#E3E8DD' : '#F4E5C8',
+                              color: meta.dateStatus === 'verified' ? '#24382F' : '#7A5418',
+                              fontSize: '10.5px',
+                              fontWeight: 700
+                            }}
+                          >
+                            {meta.dateStatus === 'verified'
+                              ? t('calendar.verified', 'Verified')
+                              : t('calendar.predicted', 'Predicted')}
+                          </span>
+                        </div>
                         <h4
                           className="cl-serif"
                           style={{
-                            fontSize: '27px',
-                            fontWeight: 400,
+                            fontSize: '23px',
+                            fontWeight: 500,
                             color: '#2A231D',
                             margin: 0
                           }}
                         >
-                          {festival.name}
+                          {tFestivalName(festival.name)}
                         </h4>
                       </div>
                     </div>
@@ -1079,11 +1145,11 @@ export function Hero({
                 marginBottom: '4px'
               }}
             >
-              REGIONAL NOTEBOOKS &amp; AUDIO RECORDINGS
+              {t('hero.regionalNotebooks', 'REGIONAL NOTEBOOKS & AUDIO RECORDINGS')}
             </span>
               <h2
                 className="cl-serif"
-                style={{ fontSize: '40px', fontWeight: 400, color: '#2A231D', margin: 0 }}
+                style={{ fontSize: '36px', fontWeight: 500, color: '#2A231D', margin: 0 }}
               >
                 {t('hero.recentHeading', 'Recent Field Entries by Region')}
               </h2>
@@ -1099,7 +1165,7 @@ export function Hero({
                   onClick={() => setActiveRegion(region)}
                   className={`cl-chip ${active ? 'active' : ''}`}
                 >
-                  {region}
+                  {tRegion(region)}
                 </button>
               );
             })}
@@ -1158,7 +1224,7 @@ export function Hero({
                         border: '1px solid #D8CBB8'
                       }}
                     >
-                      {festival.region} · {festival.state}
+                      {tRegion(festival.region)} · {tState(festival.state)}
                     </span>
                     <span
                       className="cl-mono"
@@ -1191,7 +1257,7 @@ export function Hero({
                         fontWeight: 600
                       }}
                     >
-                      <span>{festival.category}</span>
+                      <span>{tCategory(festival.category)}</span>
                       <span style={{ color: '#7D7062', fontSize: '11.5px' }}>{festival.dates}</span>
                     </div>
 
@@ -1203,7 +1269,7 @@ export function Hero({
                         margin: '0 0 5px 0'
                       }}
                     >
-                      {festival.name}
+                      {tFestivalName(festival.name)}
                     </h3>
 
                     {phrase && (
@@ -1266,7 +1332,7 @@ export function Hero({
                       }}
                     >
                       {isSpeakingThis ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                      <span>{isSpeakingThis ? 'Pause' : 'Audio'}</span>
+                      <span>{isSpeakingThis ? t('atlas.stop', 'Stop') : t('hero.audioNote', 'Audio Note')}</span>
                     </button>
 
                     {onAskAgent && (
@@ -1286,7 +1352,7 @@ export function Hero({
                         }}
                       >
                         <MessageCircle size={13} style={{ color: '#C4923E' }} />
-                        <span>Guide</span>
+                        <span>{t('hero.guide', 'Guide')}</span>
                       </button>
                     )}
 
@@ -1306,7 +1372,7 @@ export function Hero({
                         }}
                       >
                         <Compass size={13} />
-                        <span>Map</span>
+                        <span>{t('hero.map', 'Map')}</span>
                       </button>
                     )}
                   </div>

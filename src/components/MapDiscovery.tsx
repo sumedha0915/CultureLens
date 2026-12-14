@@ -82,7 +82,7 @@ export function MapDiscovery({
   const userMarkerRef = useRef<any>(null);
   const radiusCircleRef = useRef<any>(null);
 
-  const { t } = useLanguage();
+  const { t, tRegion, tCategory, tFestivalName, tState } = useLanguage();
   const [selectedRegion, setSelectedRegion] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [tileStyle, setTileStyle] = useState<MapTileStyle>('heritage-atlas');
@@ -420,7 +420,7 @@ export function MapDiscovery({
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search place, festival, geohash..."
+                placeholder={t('atlas.searchPlaceholder', 'Search place, festival, geohash...')}
                 style={{
                   border: 'none',
                   background: 'transparent',
@@ -497,7 +497,7 @@ export function MapDiscovery({
                           className="cl-editorial-title"
                           style={{ display: 'block', fontSize: '17px', color: '#1D352D' }}
                         >
-                          {f.name}
+                          {tFestivalName(f.name)}
                         </span>
                         <span style={{ fontSize: '12px', color: '#7C7467' }}>
                           {f.location.place}
@@ -560,7 +560,7 @@ export function MapDiscovery({
                   color: active ? '#F7F2E8' : '#4E4940'
                 }}
               >
-                {region}
+                {tRegion(region)}
               </button>
             );
           })}
@@ -569,7 +569,7 @@ export function MapDiscovery({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
           <span style={{ color: '#4E4940', display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 500 }}>
             <Radar size={15} style={{ color: '#B9573C' }} />
-            Haversine Origin:
+            {t('atlas.haversineOrigin', 'Haversine Origin:')}
           </span>
           <select
             value={
@@ -589,7 +589,7 @@ export function MapDiscovery({
               color: '#1D352D'
             }}
           >
-            <option value="none">All India (No Center)</option>
+            <option value="none">{t('atlas.allIndia', 'All India (No Center)')}</option>
             {Object.entries(REFERENCE_HUBS).map(([key, hub]) => (
               <option key={key} value={key}>
                 {hub.name}
@@ -651,31 +651,41 @@ export function MapDiscovery({
           >
             <span className="cl-mono" style={{ color: '#D5A64B', fontWeight: 700 }}>
               {activeFestival
-                ? `FOCUSED: ${activeFestival.name.toUpperCase()} (${filteredFestivals.length} PINS)`
-                : `HERITAGE ATLAS · ${filteredFestivals.length} PINS · CLICK ANY PIN TO FOCUS`}
+                ? `${t('atlas.focused', 'FOCUSED')}: ${tFestivalName(activeFestival.name).toUpperCase()} (${filteredFestivals.length} ${t('atlas.pinsActive', 'PINS')})`
+                : `${t('atlas.styleHeritage', 'HERITAGE ATLAS').toUpperCase()} · ${filteredFestivals.length} ${t('atlas.pinsActive', 'PINS')}`}
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
               {(
                 ['heritage-atlas', 'parchment-minimal', 'terrain-relief', 'satellite'] as MapTileStyle[]
-              ).map((style) => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => setTileStyle(style)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
-                    backgroundColor: tileStyle === style ? '#A84A32' : 'transparent',
-                    color: tileStyle === style ? '#FBF8F2' : '#E3E8DD'
-                  }}
-                >
-                  {TILE_LAYERS[style].name}
-                </button>
-              ))}
+              ).map((style) => {
+                const styleLabel =
+                  style === 'heritage-atlas'
+                    ? t('atlas.styleHeritage', 'Heritage Atlas')
+                    : style === 'parchment-minimal'
+                    ? t('atlas.styleParchment', 'Parchment')
+                    : style === 'terrain-relief'
+                    ? t('atlas.styleTerrain', 'Terrain')
+                    : t('atlas.styleSatellite', 'Satellite');
+                return (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => setTileStyle(style)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      backgroundColor: tileStyle === style ? '#A84A32' : 'transparent',
+                      color: tileStyle === style ? '#FBF8F2' : '#E3E8DD'
+                    }}
+                  >
+                    {styleLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -749,7 +759,7 @@ export function MapDiscovery({
                     border: '1px solid #C2B29B'
                   }}
                 >
-                  {activeFestival.region} · {activeFestival.state}
+                  {tRegion(activeFestival.region)} · {tState(activeFestival.state)}
                 </span>
 
                 <div
@@ -781,7 +791,11 @@ export function MapDiscovery({
                     }}
                   >
                     {sidebarSide === 'right' ? <PanelLeft size={13} /> : <PanelRight size={13} />}
-                    <span>{sidebarSide === 'right' ? 'Dock Left' : 'Dock Right'}</span>
+                    <span>
+                      {sidebarSide === 'right'
+                        ? t('atlas.dockLeft', 'Dock Left')
+                        : t('atlas.dockRight', 'Dock Right')}
+                    </span>
                   </button>
 
                   <button
@@ -819,7 +833,7 @@ export function MapDiscovery({
                     fontWeight: 700
                   }}
                 >
-                  #{geohash} · {activeFestival.aiConfidence}% Verified
+                  #{geohash} · {activeFestival.aiConfidence}% {t('atlas.verified', 'Verified')}
                 </span>
               </div>
 
@@ -835,7 +849,7 @@ export function MapDiscovery({
                       fontWeight: 700
                     }}
                   >
-                    {activeFestival.category}
+                    {tCategory(activeFestival.category)}
                   </span>
                   <StarRating stars={stars} rating={rating} />
                 </div>
@@ -848,7 +862,7 @@ export function MapDiscovery({
                     margin: '0 0 8px 0'
                   }}
                 >
-                  {activeFestival.name}
+                  {tFestivalName(activeFestival.name)}
                 </h3>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px', fontSize: '13.5px', color: '#5C5044' }}>
@@ -921,12 +935,12 @@ export function MapDiscovery({
                     {speakingFestivalId === activeFestival.id ? (
                       <>
                         <VolumeX size={14} />
-                        <span>Stop</span>
+                        <span>{t('atlas.stop', 'Stop')}</span>
                       </>
                     ) : (
                       <>
                         <Volume2 size={14} style={{ color: '#B9573C' }} />
-                        <span>Listen</span>
+                        <span>{t('atlas.listen', 'Listen')}</span>
                       </>
                     )}
                   </button>
@@ -939,7 +953,7 @@ export function MapDiscovery({
                     style={{ padding: '7px 12px', fontSize: '12.5px', textDecoration: 'none' }}
                   >
                     <NavigationIcon size={13} style={{ color: '#B9573C' }} />
-                    <span>Directions</span>
+                    <span>{t('atlas.directions', 'Directions')}</span>
                   </a>
 
                   <button
@@ -948,7 +962,7 @@ export function MapDiscovery({
                     className="cl-btn-primary"
                     style={{ padding: '8px 14px', fontSize: '12.5px', marginLeft: 'auto' }}
                   >
-                    <span>Open Story</span>
+                    <span>{t('atlas.openStory', 'Open Story')}</span>
                     <ArrowRight size={13} />
                   </button>
                 </div>
@@ -967,7 +981,7 @@ export function MapDiscovery({
                       marginBottom: '8px'
                     }}
                   >
-                    Nearby Cultural Sites
+                    {t('atlas.nearbySites', 'Nearby Cultural Sites')}
                   </span>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {nearbySites.map(({ festival: near, distKm }) => (

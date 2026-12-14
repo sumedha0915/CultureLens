@@ -1,6 +1,36 @@
 import { Festival, Submission, ConfidenceBreakdown } from '../types';
 import { compareIndicSoundex, indicSoundex } from '../services/ai/indicNlp/indicSoundex';
 import { romanizeIndicText, tokenizeIndicText } from '../services/ai/indicNlp/indicNlpProcessor';
+import {
+  FestivalThemeId,
+  MonthThemeMeta,
+  TodayPanchangSnapshot,
+  UpcomingYearPrediction,
+  FestivalDatePrediction,
+  getYearMonthThemes,
+  getTodayPanchangSnapshot,
+  predictFestivalOccurrence,
+  buildGoogleCalendarUrl,
+  generateIcsContent,
+  downloadIcsFile
+} from './calendarEngine';
+
+export type {
+  FestivalThemeId,
+  MonthThemeMeta,
+  TodayPanchangSnapshot,
+  UpcomingYearPrediction,
+  FestivalDatePrediction
+};
+
+export {
+  getYearMonthThemes,
+  getTodayPanchangSnapshot,
+  predictFestivalOccurrence,
+  buildGoogleCalendarUrl,
+  generateIcsContent,
+  downloadIcsFile
+};
 
 // ============================================================================
 // 1. GEOSPATIAL DISCOVERY ALGORITHM (Maps + Spatial DSA)
@@ -117,377 +147,27 @@ export const REFERENCE_HUBS: Record<string, { name: string; lat: number; lng: nu
 };
 
 // ============================================================================
-// 2. CULTURAL CALENDAR & FESTIVAL-DATE ALGORITHM (Date Computation)
-//    - Lunisolar (Tithi) vs Solar/Seasonal Calendar Classification
-//    - Date-Range Parsing & Days-Until-Event Calculation
+// 2. CULTURAL CALENDAR & FESTIVAL-DATE ALGORITHM (Astronomical Date Computation)
+//    - Delegated to calendarEngine.ts (Meeus Solar/Lunar Longitude + Lahiri Ayanamsa)
+//    - Real-Date Clock Sync & Multi-Year Festival Date Prediction
 // ============================================================================
 
-const MONTH_INDEX: Record<string, number> = {
-  january: 0,
-  february: 1,
-  march: 2,
-  april: 3,
-  may: 4,
-  june: 5,
-  july: 6,
-  august: 7,
-  september: 8,
-  october: 9,
-  november: 10,
-  december: 11
-};
+export const MONTH_FESTIVAL_THEMES: MonthThemeMeta[] = getYearMonthThemes(
+  new Date().getFullYear()
+);
 
-const LUNISOLAR_KEYWORDS = [
-  'purnima',
-  'amavasya',
-  'tithi',
-  'lunar',
-  'diwali',
-  'holi',
-  'dashami',
-  'chaturthi',
-  'navratri',
-  'bathukamma',
-  'losar',
-  'hemis',
-  'saga dawa',
-  'chemrey',
-  'lai haraoba'
-];
-
-export type FestivalThemeId =
-  | 'harvest'
-  | 'sacred_grove'
-  | 'folk_dance'
-  | 'lunar_tithi'
-  | 'desert_craft';
-
-export interface MonthThemeMeta {
-  index: number;
-  month: string;
-  short: string;
-  ritu: string;
-  hinduMasa: string;
-  themeTitle: string;
-  themeSubtitle: string;
-  accentColor: string;
-  purnimaDay: number;
-  amavasyaDay: number;
-  daysInMonth: number;
-  startWeekday: number; // 0 = Sun .. 6 = Sat
-}
-
-export const MONTH_FESTIVAL_THEMES: MonthThemeMeta[] = [
-  {
-    index: 0,
-    month: 'January',
-    short: 'Jan',
-    ritu: 'Shishira Ritu (Winter)',
-    hinduMasa: 'Pausha – Magha',
-    themeTitle: 'Winter Harvest & Uttarayana Sun Transit',
-    themeSubtitle: 'Sacred bonfires, freshly harvested paddy, and solar solstice celebrations across rural India.',
-    accentColor: '#C99A3B',
-    purnimaDay: 13,
-    amavasyaDay: 29,
-    daysInMonth: 31,
-    startWeekday: 4
-  },
-  {
-    index: 1,
-    month: 'February',
-    short: 'Feb',
-    ritu: 'Shishira – Vasanta',
-    hinduMasa: 'Magha – Phalguna',
-    themeTitle: 'Sacred Desert Fairs & Tribal Gatherings',
-    themeSubtitle: 'Golden dune processions, forest goddess Jataras, and Himalayan monastic hearth rituals.',
-    accentColor: '#B9573C',
-    purnimaDay: 12,
-    amavasyaDay: 27,
-    daysInMonth: 28,
-    startWeekday: 0
-  },
-  {
-    index: 2,
-    month: 'March',
-    short: 'Mar',
-    ritu: 'Vasanta Ritu (Spring)',
-    hinduMasa: 'Phalguna – Chaitra',
-    themeTitle: 'Spring Blossoms, Bamboo Dance & Sacred Sal Groves',
-    themeSubtitle: 'Vernal equinox festivities, Sal blossom worship, and vibrant tribal courtship haats.',
-    accentColor: '#1D352D',
-    purnimaDay: 14,
-    amavasyaDay: 29,
-    daysInMonth: 31,
-    startWeekday: 0
-  },
-  {
-    index: 3,
-    month: 'April',
-    short: 'Apr',
-    ritu: 'Vasanta Ritu (Spring)',
-    hinduMasa: 'Chaitra – Vaishakha',
-    themeTitle: 'Solar New Year & Ancestral Creation Myths',
-    themeSubtitle: 'Rongali Bihu Husori carols, Meitei Umang Lai creation rituals, and temple percussion pageants.',
-    accentColor: '#C99A3B',
-    purnimaDay: 12,
-    amavasyaDay: 27,
-    daysInMonth: 30,
-    startWeekday: 3
-  },
-  {
-    index: 4,
-    month: 'May',
-    short: 'May',
-    ritu: 'Grishma Ritu (Summer)',
-    hinduMasa: 'Vaishakha – Jyeshtha',
-    themeTitle: 'Highland Sowing Blessings & Sacred Hymns',
-    themeSubtitle: 'Ao Naga community hearth renewals after sowing and high-altitude Himalayan prayer flags.',
-    accentColor: '#1D352D',
-    purnimaDay: 12,
-    amavasyaDay: 26,
-    daysInMonth: 31,
-    startWeekday: 5
-  },
-  {
-    index: 5,
-    month: 'June',
-    short: 'Jun',
-    ritu: 'Varsha Ritu (Monsoon)',
-    hinduMasa: 'Jyeshtha – Ashadha',
-    themeTitle: 'Monsoon Earth Fertility & Monastic Cham Dances',
-    themeSubtitle: 'Honoring Mother Earth’s annual renewal in Assam & Odisha alongside Ladakhi mask dances.',
-    accentColor: '#1E2436',
-    purnimaDay: 11,
-    amavasyaDay: 25,
-    daysInMonth: 30,
-    startWeekday: 1
-  },
-  {
-    index: 6,
-    month: 'July',
-    short: 'Jul',
-    ritu: 'Varsha Ritu (Monsoon)',
-    hinduMasa: 'Ashadha – Shravana',
-    themeTitle: 'Apatani Rice Valley Rites & Monsoon Guardians',
-    themeSubtitle: 'Ziro valley agricultural altar offerings, sacred bamboo boundaries, and monsoon processions.',
-    accentColor: '#1D352D',
-    purnimaDay: 10,
-    amavasyaDay: 24,
-    daysInMonth: 31,
-    startWeekday: 3
-  },
-  {
-    index: 7,
-    month: 'August',
-    short: 'Aug',
-    ritu: 'Varsha – Sharad',
-    hinduMasa: 'Shravana – Bhadrapada',
-    themeTitle: 'Backwater Snake-Boat Regattas & First Grain',
-    themeSubtitle: 'Synchronized Chundan Vallam oarsmen in Kerala and Nuakhai new-rice offerings in Western Odisha.',
-    accentColor: '#1E2436',
-    purnimaDay: 9,
-    amavasyaDay: 23,
-    daysInMonth: 31,
-    startWeekday: 6
-  },
-  {
-    index: 8,
-    month: 'September',
-    short: 'Sep',
-    ritu: 'Sharad Ritu (Autumn)',
-    hinduMasa: 'Bhadrapada – Ashwin',
-    themeTitle: 'Floral Mandalas, Syncretic Processions & Valley Music',
-    themeSubtitle: 'Telangana’s medicinal flower stacks, Mehrauli pankha harmony marches, and Ziro bamboo stages.',
-    accentColor: '#B9573C',
-    purnimaDay: 7,
-    amavasyaDay: 21,
-    daysInMonth: 30,
-    startWeekday: 2
-  },
-  {
-    index: 9,
-    month: 'October',
-    short: 'Oct',
-    ritu: 'Sharad Ritu (Autumn)',
-    hinduMasa: 'Ashwin – Kartika',
-    themeTitle: '75-Day Indigenous Dussehra & Forest Deities',
-    themeSubtitle: 'Bastar’scongregation of 700 village Maria & Gond deities and Himalayan valley rath processions.',
-    accentColor: '#B9573C',
-    purnimaDay: 6,
-    amavasyaDay: 21,
-    daysInMonth: 31,
-    startWeekday: 4
-  },
-  {
-    index: 10,
-    month: 'November',
-    short: 'Nov',
-    ritu: 'Hemanta Ritu (Pre-Winter)',
-    hinduMasa: 'Kartika – Margashirsha',
-    themeTitle: 'Kartik Purnima Ghats, 100 Drums & Desert Fairs',
-    themeSubtitle: 'Garo Wangala drum harvests, Pushkar pastoral camel camps, and maritime Boita Bandana lamps.',
-    accentColor: '#C99A3B',
-    purnimaDay: 15,
-    amavasyaDay: 30,
-    daysInMonth: 30,
-    startWeekday: 0
-  },
-  {
-    index: 11,
-    month: 'December',
-    short: 'Dec',
-    ritu: 'Hemanta Ritu (Winter)',
-    hinduMasa: 'Margashirsha – Pausha',
-    themeTitle: 'Naga Morung Heritage, White Rann & Sacred Grove Oracles',
-    themeSubtitle: 'Kisama Naga warrior log-drums, Kutch salt-desert folk music, and Malabar Theyyam night vigils.',
-    accentColor: '#1D352D',
-    purnimaDay: 15,
-    amavasyaDay: 30,
-    daysInMonth: 31,
-    startWeekday: 2
-  }
-];
-
-export interface CalendarComputation {
-  monthName: string;
-  monthIndex: number;
-  startDay: number;
-  endDay: number;
-  calendarSystem: 'Hindu / Buddhist Lunisolar (Verified)' | 'Solar / Seasonal Cycle (Fixed)';
-  daysUntil: number;
-  isUpcomingSoon: boolean; // within 60 days
-  verificationNote: string;
-  festivalTheme: FestivalThemeId;
-  themeLabel: string;
-  themeColor: string;
-  tithiName: string;
-}
+export type CalendarComputation = FestivalDatePrediction;
 
 export function computeFestivalCalendarMeta(
   festival: Festival,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  targetYear?: number
 ): CalendarComputation {
-  const lowerDates = festival.dates.toLowerCase();
-  const lowerText = `${festival.name} ${festival.category} ${festival.description} ${festival.culturalContext.ritualSignificance}`.toLowerCase();
-
-  let matchedMonthIdx = 10; // default November
-  let matchedMonthName = 'November';
-
-  for (const [mName, idx] of Object.entries(MONTH_INDEX)) {
-    if (lowerDates.includes(mName)) {
-      matchedMonthIdx = idx;
-      matchedMonthName = mName.charAt(0).toUpperCase() + mName.slice(1);
-      break;
-    }
-  }
-
-  // Extract start and end day numbers if present (e.g. "November 7-9, 2025" or "April 14-16, 2026")
-  const rangeMatch = festival.dates.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
-  const singleMatch = festival.dates.match(/\b(\d{1,2})\b/);
-
-  let startDay = 14;
-  let endDay = 16;
-
-  if (rangeMatch) {
-    startDay = Math.min(28, Math.max(1, parseInt(rangeMatch[1], 10)));
-    endDay = Math.min(30, Math.max(startDay, parseInt(rangeMatch[2], 10)));
-    if (endDay - startDay > 9) {
-      endDay = startDay + 5; // keep calendar span clean for multi-week festivals
-    }
-  } else if (singleMatch) {
-    const num = parseInt(singleMatch[1], 10);
-    if (num >= 1 && num <= 31) {
-      startDay = num;
-      endDay = Math.min(30, num + 2);
-    }
-  } else {
-    // Deterministic spread within month based on festival id so month grid looks rich
-    const seed = festival.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    startDay = 4 + (seed % 20);
-    endDay = Math.min(28, startDay + 2);
-  }
-
-  const currentYear = referenceDate.getFullYear();
-  let targetDate = new Date(currentYear, matchedMonthIdx, startDay);
-  if (targetDate.getTime() < referenceDate.getTime() - 86400000 * 5) {
-    targetDate = new Date(currentYear + 1, matchedMonthIdx, startDay);
-  }
-
-  const diffMs = targetDate.getTime() - referenceDate.getTime();
-  const daysUntil = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-
-  const isLunisolar = LUNISOLAR_KEYWORDS.some((kw) => lowerText.includes(kw));
-
-  // Classify festival theme
-  let festivalTheme: FestivalThemeId = 'folk_dance';
-  let themeLabel = 'Folk Dance';
-  let themeColor = '#B9573C';
-
-  if (
-    lowerText.includes('harvest') ||
-    lowerText.includes('agrarian') ||
-    lowerText.includes('crop') ||
-    lowerText.includes('rice') ||
-    lowerText.includes('sowing')
-  ) {
-    festivalTheme = 'harvest';
-    themeLabel = 'Harvest';
-    themeColor = '#C99A3B';
-  } else if (
-    lowerText.includes('desert') ||
-    lowerText.includes('camel') ||
-    lowerText.includes('craft') ||
-    lowerText.includes('fair') ||
-    lowerText.includes('rann') ||
-    lowerText.includes('mela')
-  ) {
-    festivalTheme = 'desert_craft';
-    themeLabel = 'Craft Fairs';
-    themeColor = '#9E5A3C';
-  } else if (
-    lowerText.includes('grove') ||
-    lowerText.includes('forest') ||
-    lowerText.includes('nature') ||
-    lowerText.includes('deity') ||
-    lowerText.includes('sacred')
-  ) {
-    festivalTheme = 'sacred_grove';
-    themeLabel = 'Nature';
-    themeColor = '#1D352D';
-  } else if (isLunisolar) {
-    festivalTheme = 'lunar_tithi';
-    themeLabel = 'Temple';
-    themeColor = '#1E2436';
-  }
-
-  const tithiName = isLunisolar
-    ? matchedMonthIdx === 10
-      ? 'Kartik Purnima Tithi'
-      : matchedMonthIdx === 9
-      ? 'Ashwin Shukla Dashami'
-      : matchedMonthIdx === 5
-      ? 'Tsechu Lunar 10th'
-      : 'Shukla Paksha Tithi'
-    : 'Sankranti / Ritu Cycle';
-
-  return {
-    monthName: matchedMonthName,
-    monthIndex: matchedMonthIdx,
-    startDay,
-    endDay,
-    calendarSystem: isLunisolar
-      ? 'Hindu / Buddhist Lunisolar (Verified)'
-      : 'Solar / Seasonal Cycle (Fixed)',
-    daysUntil,
-    isUpcomingSoon: daysUntil <= 75,
-    verificationNote: isLunisolar
-      ? 'Lunisolar Tithi verified via regional Panchang & temple committees'
-      : 'Solar / agrarian schedule verified with local community elders',
-    festivalTheme,
-    themeLabel,
-    themeColor,
-    tithiName
-  };
+  return predictFestivalOccurrence(
+    festival,
+    targetYear ?? referenceDate.getFullYear(),
+    referenceDate
+  );
 }
 
 // ============================================================================

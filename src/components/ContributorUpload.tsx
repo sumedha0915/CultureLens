@@ -291,7 +291,7 @@ export function ContributorUpload({
       !navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia
     ) {
-      setMicError('Live microphone recording is unavailable in this browser; please upload an audio file below.');
+      setMicError('Microphone recording is unavailable in this browser; please upload an audio file below.');
       return;
     }
 
@@ -1058,7 +1058,7 @@ export function ContributorUpload({
                           style={{ padding: '7px 14px', fontSize: '12px' }}
                         >
                           <Mic size={14} />
-                          <span>Record Live Audio</span>
+                          <span>{t('contribute.recordAudio', 'Record Audio')}</span>
                         </button>
                       ) : (
                         <button
@@ -1818,7 +1818,7 @@ export function ContributorUpload({
                     }}
                   >
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D352D' }}>
-                      Live Verification Score (C = 0.35·S + 0.40·E + 0.25·V)
+                      Verification Confidence
                     </span>
                     <span
                       style={{

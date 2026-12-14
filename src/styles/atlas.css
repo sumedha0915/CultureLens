@@ -1,12 +1,12 @@
 /* ==========================================================================
    CULTURELENS — CULTURAL FIELD JOURNAL & LIVING DIARY
-   Custom Handwritten Font · Cotton Paper · Literary Serif · Archival Mounts
+   Peanut Butter Display · MilkyMatcha Script · Cotton Paper · Literary Serif
    ========================================================================== */
 
 @font-face {
-  font-family: 'PeanutButter';
-  src: url('/fonts/PeanutButter.woff2?v=4') format('woff2'),
-       url('/fonts/PeanutButter.ttf?v=4') format('truetype');
+  font-family: 'PeanutButter2';
+  src: url('/fonts/PeanutButter2.otf?v=5') format('opentype'),
+       url('/fonts/PeanutButter2.ttf?v=5') format('truetype');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -19,7 +19,7 @@
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
-  /* Exclude demo-watermarked punctuation/digits (.,$%&0-9) so they fall back cleanly to PeanutButter */
+  /* Exclude demo-watermarked punctuation/digits (.,$%&0-9) so they fall back cleanly to PeanutButter2 */
   unicode-range: U+0020-0023, U+0027-002B, U+002D, U+002F, U+003A-007E;
 }
 
@@ -81,9 +81,9 @@ h5,
 h6,
 .cl-serif,
 .font-serif {
-  font-family: 'PeanutButter', 'Cormorant Garamond', Georgia, serif !important;
+  font-family: 'PeanutButter2', 'Cormorant Garamond', Georgia, serif !important;
   letter-spacing: -0.01em;
-  line-height: 1.26;
+  line-height: 1.24;
   font-weight: 400;
 }
 
@@ -93,7 +93,7 @@ h5 {
 
 /* Milky Matcha Handwritten Script for Margin Reflections, Phrases & Signatures */
 .cl-hand-caveat {
-  font-family: 'MilkyMatcha', 'PeanutButter', cursive !important;
+  font-family: 'MilkyMatcha', 'PeanutButter2', cursive !important;
   letter-spacing: -0.015em;
   line-height: 1.32;
   font-size: 22px;
@@ -268,7 +268,7 @@ code {
 }
 
 .cl-hero-headline {
-  font-family: 'PeanutButter', 'Cormorant Garamond', Georgia, serif !important;
+  font-family: 'PeanutButter2', 'Cormorant Garamond', Georgia, serif !important;
   font-size: clamp(44px, 5.2vw, 66px);
   font-weight: 400;
   line-height: 1.18;

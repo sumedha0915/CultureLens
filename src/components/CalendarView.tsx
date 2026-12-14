@@ -12,12 +12,18 @@ import {
   Moon,
   ArrowUpRight,
   LayoutGrid,
-  CalendarDays
+  CalendarDays,
+  Download,
+  CalendarPlus
 } from 'lucide-react';
 import { Festival } from '../types';
 import {
   computeFestivalCalendarMeta,
-  MONTH_FESTIVAL_THEMES,
+  getYearMonthThemes,
+  getTodayPanchangSnapshot,
+  buildGoogleCalendarUrl,
+  generateIcsContent,
+  downloadIcsFile,
   FestivalThemeId
 } from '../utils/algorithms';
 import { useLanguage } from '../context/LanguageContext';
@@ -384,46 +390,62 @@ const FESTIVAL_THEME_FILTERS: {
   { id: 'desert_craft', label: 'Craft Fairs', color: '#9E5A3C' }
 ];
 
+const SELECTABLE_YEARS = [2025, 2026, 2027, 2028, 2029, 2030];
+
 export function CalendarView({
   festivals,
   onSelectFestival,
   onLocateOnMap
 }: CalendarViewProps) {
-  const { t } = useLanguage();
-  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10); // November default (rich festival month)
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const { t, tMonth, tWeekday, tRegion, tFestivalName } = useLanguage();
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(() => new Date().getMonth());
+  const [selectedDay, setSelectedDay] = useState<number | null>(() => new Date().getDate());
   const [selectedTheme, setSelectedTheme] = useState<'all' | FestivalThemeId>('all');
   const [selectedRegion, setSelectedRegion] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'monthly' | 'yearly'>('monthly');
   const [flipState, setFlipState] = useState<{
+    fromYear: number;
     fromIdx: number;
+    toYear: number;
     toIdx: number;
     direction: 'next' | 'prev';
   } | null>(null);
   const flipTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const clockInterval = window.setInterval(() => {
+      setNow(new Date());
+    }, 60000);
     return () => {
+      window.clearInterval(clockInterval);
       if (flipTimerRef.current) {
         window.clearTimeout(flipTimerRef.current);
       }
     };
   }, []);
 
+  const todaySnapshot = useMemo(() => getTodayPanchangSnapshot(now), [now]);
+  const yearMonthThemes = useMemo(() => getYearMonthThemes(selectedYear), [selectedYear]);
   const regions = ['All', 'Northeast', 'North', 'West', 'East', 'Central', 'South'];
 
-  const enrichedFestivals = useMemo(() => {
-    return festivals
+  const computeEnrichedForYear = (yr: number) =>
+    festivals
       .map((festival) => ({
         festival,
-        meta: computeFestivalCalendarMeta(festival)
+        meta: computeFestivalCalendarMeta(festival, now, yr)
       }))
       .filter(({ festival, meta }) => {
         if (selectedRegion !== 'All' && festival.region !== selectedRegion) return false;
         if (selectedTheme !== 'all' && meta.festivalTheme !== selectedTheme) return false;
         return true;
       });
-  }, [festivals, selectedRegion, selectedTheme]);
+
+  const enrichedFestivals = useMemo(
+    () => computeEnrichedForYear(selectedYear),
+    [festivals, selectedRegion, selectedTheme, selectedYear, now]
+  );
 
   const festivalsByMonthIndex = useMemo(() => {
     return enrichedFestivals.reduce((acc, item) => {
@@ -434,7 +456,7 @@ export function CalendarView({
     }, {} as Record<number, typeof enrichedFestivals>);
   }, [enrichedFestivals]);
 
-  const currentMonthMeta = MONTH_FESTIVAL_THEMES[selectedMonthIdx];
+  const currentMonthMeta = yearMonthThemes[selectedMonthIdx];
   const currentMonthTheme = MONTH_THEMED_STYLES[selectedMonthIdx] || MONTH_THEMED_STYLES[10];
   const currentMonthFestivals = festivalsByMonthIndex[selectedMonthIdx] || [];
 
@@ -449,14 +471,31 @@ export function CalendarView({
 
   const spotlightItem = activeDayFestivals[0] || currentMonthFestivals[0] || enrichedFestivals[0];
 
-  const triggerMonthFlip = (targetIdx: number, explicitDir?: 'next' | 'prev') => {
-    const normalized = (targetIdx + 12) % 12;
-    if (normalized === selectedMonthIdx) return;
+  const triggerMonthFlip = (
+    targetIdx: number,
+    explicitDir?: 'next' | 'prev',
+    explicitYear?: number
+  ) => {
+    let nextYear = explicitYear ?? selectedYear;
+    let normalized = targetIdx;
+    if (explicitYear === undefined) {
+      if (targetIdx >= 12) {
+        normalized = targetIdx % 12;
+        nextYear = Math.min(2035, selectedYear + 1);
+      } else if (targetIdx < 0) {
+        normalized = ((targetIdx % 12) + 12) % 12;
+        nextYear = Math.max(2024, selectedYear - 1);
+      }
+    } else {
+      normalized = ((targetIdx % 12) + 12) % 12;
+    }
+
+    if (normalized === selectedMonthIdx && nextYear === selectedYear) return;
 
     const dir: 'next' | 'prev' =
       explicitDir ||
-      ((normalized > selectedMonthIdx && !(selectedMonthIdx === 0 && normalized === 11)) ||
-      (selectedMonthIdx === 11 && normalized === 0)
+      (nextYear > selectedYear ||
+      (nextYear === selectedYear && normalized > selectedMonthIdx)
         ? 'next'
         : 'prev');
 
@@ -464,8 +503,15 @@ export function CalendarView({
       window.clearTimeout(flipTimerRef.current);
     }
 
-    setFlipState({ fromIdx: selectedMonthIdx, toIdx: normalized, direction: dir });
+    setFlipState({
+      fromYear: selectedYear,
+      fromIdx: selectedMonthIdx,
+      toYear: nextYear,
+      toIdx: normalized,
+      direction: dir
+    });
     setSelectedDay(null);
+    setSelectedYear(nextYear);
     setSelectedMonthIdx(normalized);
 
     flipTimerRef.current = window.setTimeout(() => {
@@ -482,11 +528,45 @@ export function CalendarView({
     triggerMonthFlip(selectedMonthIdx + 1, 'next');
   };
 
-  const renderMonthSheet = (monthIdx: number, interactive: boolean) => {
-    const mMeta = MONTH_FESTIVAL_THEMES[monthIdx];
+  const handleJumpToday = () => {
+    const todayYr = now.getFullYear();
+    const todayMo = now.getMonth();
+    const todayDt = now.getDate();
+    setViewMode('monthly');
+    if (todayYr !== selectedYear || todayMo !== selectedMonthIdx) {
+      triggerMonthFlip(todayMo, undefined, todayYr);
+    }
+    setSelectedDay(todayDt);
+  };
+
+  const handleExportMonthIcs = () => {
+    const list = currentMonthFestivals.length > 0 ? currentMonthFestivals : enrichedFestivals;
+    const ics = generateIcsContent(
+      list.map(({ festival, meta }) => ({
+        festival,
+        startDate: meta.startDate,
+        endDate: meta.endDate,
+        predictionMethod: meta.predictionMethod,
+        dateStatus: meta.dateStatus,
+        tithiName: meta.tithiName
+      }))
+    );
+    downloadIcsFile(
+      `culturelens-${currentMonthMeta.short.toLowerCase()}-${selectedYear}.ics`,
+      ics
+    );
+  };
+
+  const renderMonthSheet = (sheetYear: number, monthIdx: number, interactive: boolean) => {
+    const sheetThemes = sheetYear === selectedYear ? yearMonthThemes : getYearMonthThemes(sheetYear);
+    const mMeta = sheetThemes[monthIdx];
     const mTheme = MONTH_THEMED_STYLES[monthIdx] || MONTH_THEMED_STYLES[10];
-    const mFestivals = festivalsByMonthIndex[monthIdx] || [];
-    const nextMeta = MONTH_FESTIVAL_THEMES[(monthIdx + 1) % 12];
+    const mFestivals =
+      sheetYear === selectedYear
+        ? festivalsByMonthIndex[monthIdx] || []
+        : computeEnrichedForYear(sheetYear).filter((item) => item.meta.monthIndex === monthIdx);
+    const nextMonthIdx = (monthIdx + 1) % 12;
+    const nextMonthYear = monthIdx === 11 ? sheetYear + 1 : sheetYear;
     const trailingEmptyCount = Math.max(0, 42 - (mMeta.startWeekday + mMeta.daysInMonth));
 
     return (
@@ -586,7 +666,7 @@ export function CalendarView({
                   margin: 0
                 }}
               >
-                {mMeta.month} 2026
+                {tMonth(monthIdx)} {sheetYear}
               </h4>
               <span
                 style={{
@@ -617,7 +697,7 @@ export function CalendarView({
                   cursor: 'pointer'
                 }}
               >
-                All {mMeta.short} Dates
+                {t('calendar.allDates', 'All Dates')}
               </button>
             )}
             {interactive && (
@@ -678,7 +758,7 @@ export function CalendarView({
             paddingBottom: '4px'
           }}
         >
-          {WEEKDAYS.map((day) => (
+          {WEEKDAYS.map((day, wIdx) => (
             <div
               key={day}
               style={{
@@ -686,11 +766,11 @@ export function CalendarView({
                 fontSize: '11px',
                 fontWeight: 700,
                 letterSpacing: '0.08em',
-                color: day === 'SUN' ? mTheme.accentColor : '#5C5044',
+                color: wIdx === 0 ? mTheme.accentColor : '#5C5044',
                 padding: '5px 0'
               }}
             >
-              {day}
+              {tWeekday(wIdx)}
             </div>
           ))}
         </div>
@@ -722,8 +802,12 @@ export function CalendarView({
             const dayEvents = mFestivals.filter(
               (item) => dayNum >= item.meta.startDay && dayNum <= item.meta.endDay
             );
-            const isPurnima = dayNum === mMeta.purnimaDay;
-            const isAmavasya = dayNum === mMeta.amavasyaDay;
+            const isPurnima = mMeta.purnimaDays.includes(dayNum);
+            const isAmavasya = mMeta.amavasyaDays.includes(dayNum);
+            const isToday =
+              sheetYear === now.getFullYear() &&
+              monthIdx === now.getMonth() &&
+              dayNum === now.getDate();
             const isSelected = interactive && selectedDay === dayNum;
             const hasEvents = dayEvents.length > 0;
 
@@ -736,14 +820,18 @@ export function CalendarView({
                   padding: '6px',
                   borderRadius: '12px',
                   overflow: 'hidden',
-                  border: isSelected
+                  border: isToday
+                    ? '2px solid #A84A32'
+                    : isSelected
                     ? `2px solid ${mTheme.accentColor}`
                     : hasEvents
                     ? `1.5px solid ${mTheme.secondaryColor}`
                     : isPurnima || isAmavasya
                     ? `1px solid ${mTheme.accentBorder}`
                     : `1px solid ${mTheme.subtleBorder}`,
-                  backgroundColor: isSelected
+                  backgroundColor: isToday
+                    ? '#F9EFE6'
+                    : isSelected
                     ? mTheme.selectedCellBg
                     : hasEvents
                     ? mTheme.activeCellBg
@@ -753,28 +841,51 @@ export function CalendarView({
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                   transition: 'all 0.12s ease',
-                  boxShadow: hasEvents ? '0 2px 6px rgba(42, 35, 29, 0.05)' : 'none'
+                  boxShadow: isToday
+                    ? '0 0 0 2px rgba(168, 74, 50, 0.16)'
+                    : hasEvents
+                    ? '0 2px 6px rgba(42, 35, 29, 0.05)'
+                    : 'none'
                 }}
               >
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between'
+                    justifyContent: 'space-between',
+                    gap: '3px'
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: '14px',
-                      fontWeight: hasEvents || isSelected ? 700 : 600,
-                      color: hasEvents || isSelected ? '#24382F' : '#5C5044'
-                    }}
-                  >
-                    {dayNum}
-                  </span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span
+                      style={{
+                        fontSize: '14px',
+                        fontWeight: isToday || hasEvents || isSelected ? 700 : 600,
+                        color: isToday ? '#A84A32' : hasEvents || isSelected ? '#24382F' : '#5C5044'
+                      }}
+                    >
+                      {dayNum}
+                    </span>
+                    {isToday && (
+                      <span
+                        className="cl-mono"
+                        style={{
+                          fontSize: '8px',
+                          fontWeight: 700,
+                          padding: '1px 4px',
+                          borderRadius: '4px',
+                          backgroundColor: '#A84A32',
+                          color: '#FBF8F2',
+                          letterSpacing: '0.04em'
+                        }}
+                      >
+                        {t('calendar.today', 'Today').toUpperCase()}
+                      </span>
+                    )}
+                  </div>
                   {isPurnima && (
                     <span
-                      title="Purnima (Full Moon)"
+                      title={t('calendar.purnimaFull', 'Purnima (Full Moon)')}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -790,7 +901,7 @@ export function CalendarView({
                   )}
                   {isAmavasya && (
                     <span
-                      title="Amavasya (New Moon)"
+                      title={t('calendar.amavasyaFull', 'Amavasya (New Moon)')}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -830,9 +941,9 @@ export function CalendarView({
                         overflow: 'hidden',
                         textOverflow: 'ellipsis'
                       }}
-                      title={`${festival.name} (${festival.dates})`}
+                      title={`${tFestivalName(festival.name)} (${meta.formattedRange})`}
                     >
-                      {festival.name}
+                      {tFestivalName(festival.name)}
                     </div>
                   ))}
                   {dayEvents.length > 2 && (
@@ -879,14 +990,25 @@ export function CalendarView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
               <Sun size={12} style={{ color: '#C4923E' }} />
-              Purnima
+              {t('calendar.purnima', 'Purnima')}
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
               <Moon size={12} style={{ color: '#23293A' }} />
-              Amavasya
+              {t('calendar.amavasya', 'Amavasya')}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '999px',
+                  backgroundColor: '#A84A32'
+                }}
+              />
+              {t('calendar.today', 'Today')}
             </span>
             <span style={{ fontWeight: 600, color: '#24382F' }}>
-              · {mFestivals.length} verified traditions
+              · {mFestivals.length} {t('calendar.traditions', 'traditions')}
             </span>
           </div>
 
@@ -895,9 +1017,12 @@ export function CalendarView({
               type="button"
               onClick={handleNextMonth}
               className="cl-cal-curl"
-              title={`Flip page to ${nextMeta.month}`}
+              title={`${t('calendar.turnTo', 'Turn to')} ${tMonth(nextMonthIdx)} ${nextMonthYear}`}
             >
-              <span>Turn to {nextMeta.short}</span>
+              <span>
+                {t('calendar.turnTo', 'Turn to')} {tMonth(nextMonthIdx, true)}
+                {nextMonthYear !== sheetYear ? ` ${nextMonthYear}` : ''}
+              </span>
               <ArrowUpRight size={13} style={{ color: '#A84A32' }} />
             </button>
           )}
@@ -957,58 +1082,200 @@ export function CalendarView({
               <p style={{ fontSize: '15.5px', color: '#5C5044', margin: 0 }}>
                 {t('calendar.subtitle', 'India’s regional celebrations by Ritu season & lunar phase')}
               </p>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '6px',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  backgroundColor: '#EFE7D8',
+                  border: '1px solid #D8CBB8',
+                  fontSize: '12.5px',
+                  color: '#24382F',
+                  fontWeight: 600
+                }}
+              >
+                <Clock size={13} style={{ color: '#A84A32' }} />
+                <span>{todaySnapshot.formattedDate}</span>
+                <span style={{ color: '#9C8D7B' }}>·</span>
+                <span>{todaySnapshot.fullLabel}</span>
+                <span style={{ color: '#9C8D7B' }}>·</span>
+                <span style={{ color: '#7A5418' }}>
+                  {todaySnapshot.phaseLabel} ({todaySnapshot.illuminationPct}%)
+                </span>
+              </div>
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              backgroundColor: '#EFE7D8',
-              padding: '4px',
-              borderRadius: '10px',
-              border: '1px solid #D8CBB8'
-            }}
-          >
-            <button
-              onClick={() => setViewMode('monthly')}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            {/* Year Selector for Multi-Year Date Prediction */}
+            <div
               style={{
-                padding: '7px 14px',
-                borderRadius: '7px',
-                border: 'none',
-                backgroundColor: viewMode === 'monthly' ? '#24382F' : 'transparent',
-                color: viewMode === 'monthly' ? '#FBF8F2' : '#5C5044',
-                fontSize: '13.5px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                backgroundColor: '#FBF8F2',
+                padding: '4px 6px',
+                borderRadius: '10px',
+                border: '1px solid #D8CBB8'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedYear((y) => Math.max(2024, y - 1))}
+                aria-label="Previous year"
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#EFE7D8',
+                  color: '#24382F',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <select
+                value={selectedYear}
+                onChange={(e) => {
+                  setSelectedYear(Number(e.target.value));
+                  setSelectedDay(null);
+                }}
+                aria-label="Select almanac year"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#24382F',
+                  fontSize: '13.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '2px 4px',
+                  outline: 'none'
+                }}
+              >
+                {SELECTABLE_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setSelectedYear((y) => Math.min(2035, y + 1))}
+                aria-label="Next year"
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#EFE7D8',
+                  color: '#24382F',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleJumpToday}
+              style={{
+                padding: '8px 13px',
+                borderRadius: '10px',
+                border: '1px solid #A84A32',
+                backgroundColor: '#FBF8F2',
+                color: '#A84A32',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {t('calendar.today', 'Today')}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportMonthIcs}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '10px',
+                border: '1px solid #C2B29B',
+                backgroundColor: '#EFE7D8',
+                color: '#24382F',
+                fontSize: '13px',
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
                 cursor: 'pointer'
               }}
+              title="Download iCalendar (.ics) file for Apple Calendar, Google Calendar, or Outlook"
             >
-              <CalendarDays size={15} />
-              <span>Month View</span>
+              <Download size={14} style={{ color: '#A84A32' }} />
+              <span>{t('calendar.exportIcs', 'Export .ics')}</span>
             </button>
-            <button
-              onClick={() => setViewMode('yearly')}
+
+            <div
               style={{
-                padding: '7px 14px',
-                borderRadius: '7px',
-                border: 'none',
-                backgroundColor: viewMode === 'yearly' ? '#24382F' : 'transparent',
-                color: viewMode === 'yearly' ? '#FBF8F2' : '#5C5044',
-                fontSize: '13.5px',
-                fontWeight: 600,
-                display: 'inline-flex',
+                display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer'
+                gap: '4px',
+                backgroundColor: '#EFE7D8',
+                padding: '4px',
+                borderRadius: '10px',
+                border: '1px solid #D8CBB8'
               }}
             >
-              <LayoutGrid size={15} />
-              <span>Year Overview</span>
-            </button>
+              <button
+                onClick={() => setViewMode('monthly')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  backgroundColor: viewMode === 'monthly' ? '#24382F' : 'transparent',
+                  color: viewMode === 'monthly' ? '#FBF8F2' : '#5C5044',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <CalendarDays size={15} />
+                <span>{t('calendar.monthView', 'Month View')}</span>
+              </button>
+              <button
+                onClick={() => setViewMode('yearly')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  backgroundColor: viewMode === 'yearly' ? '#24382F' : 'transparent',
+                  color: viewMode === 'yearly' ? '#FBF8F2' : '#5C5044',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <LayoutGrid size={15} />
+                <span>{t('calendar.yearOverview', 'Year Overview')}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1036,9 +1303,11 @@ export function CalendarView({
               flex: '1 1 560px'
             }}
           >
-            {MONTH_FESTIVAL_THEMES.map((m) => {
+            {yearMonthThemes.map((m) => {
               const count = (festivalsByMonthIndex[m.index] || []).length;
               const active = selectedMonthIdx === m.index;
+              const isCurrentMonth =
+                selectedYear === now.getFullYear() && m.index === now.getMonth();
               return (
                 <button
                   key={m.month}
@@ -1049,7 +1318,11 @@ export function CalendarView({
                   style={{
                     padding: '6px 11px',
                     borderRadius: '10px',
-                    border: active ? '1.5px solid #24382F' : '1px solid #DFD5C5',
+                    border: active
+                      ? '1.5px solid #24382F'
+                      : isCurrentMonth
+                      ? '1.5px solid #A84A32'
+                      : '1px solid #DFD5C5',
                     backgroundColor: active ? '#24382F' : '#F6F1E7',
                     color: active ? '#FBF8F2' : '#2A231D',
                     cursor: 'pointer',
@@ -1061,7 +1334,7 @@ export function CalendarView({
                     transition: 'all 0.14s ease'
                   }}
                 >
-                  <span>{m.short}</span>
+                  <span>{tMonth(m.index, true)}</span>
                   {count > 0 && (
                     <span
                       style={{
@@ -1097,9 +1370,9 @@ export function CalendarView({
                 cursor: 'pointer'
               }}
             >
-              {FESTIVAL_THEME_FILTERS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
+              {FESTIVAL_THEME_FILTERS.map((tf) => (
+                <option key={tf.id} value={tf.id}>
+                  {t(`cat.${tf.id}`, tf.label)}
                 </option>
               ))}
             </select>
@@ -1121,7 +1394,7 @@ export function CalendarView({
             >
               {regions.map((r) => (
                 <option key={r} value={r}>
-                  {r === 'All' ? 'All Regions' : `${r} India`}
+                  {r === 'All' ? t('calendar.allRegions', 'All Regions') : tRegion(r)}
                 </option>
               ))}
             </select>
@@ -1184,7 +1457,7 @@ export function CalendarView({
                     margin: '0 0 6px 0'
                   }}
                 >
-                  {currentMonthMeta.month} — {currentMonthMeta.themeTitle}
+                  {tMonth(selectedMonthIdx)} {selectedYear} — {currentMonthMeta.themeTitle}
                 </h3>
                 <p style={{ fontSize: '15px', color: '#E3E8DD', margin: 0, lineHeight: 1.55 }}>
                   {currentMonthMeta.themeSubtitle}
@@ -1213,10 +1486,10 @@ export function CalendarView({
                   <Sun size={16} style={{ color: '#C99A3B' }} />
                   <div>
                     <span style={{ display: 'block', fontSize: '10px', color: '#DFE6D8' }}>
-                      Purnima (Full Moon)
+                      {t('calendar.purnimaFull', 'Purnima (Full Moon)')}
                     </span>
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#F7F2E8' }}>
-                      {currentMonthMeta.short} {currentMonthMeta.purnimaDay}
+                      {tMonth(selectedMonthIdx, true)} {currentMonthMeta.purnimaDay}
                     </span>
                   </div>
                 </div>
@@ -1235,10 +1508,10 @@ export function CalendarView({
                   <Moon size={16} style={{ color: '#B9573C' }} />
                   <div>
                     <span style={{ display: 'block', fontSize: '10px', color: '#DFE6D8' }}>
-                      Amavasya (New Moon)
+                      {t('calendar.amavasyaFull', 'Amavasya (New Moon)')}
                     </span>
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#F7F2E8' }}>
-                      {currentMonthMeta.short} {currentMonthMeta.amavasyaDay}
+                      {tMonth(selectedMonthIdx, true)} {currentMonthMeta.amavasyaDay}
                     </span>
                   </div>
                 </div>
@@ -1298,7 +1571,7 @@ export function CalendarView({
                       fontWeight: 700
                     }}
                   >
-                    2026 LIVING HERITAGE DESK ALMANAC
+                    {selectedYear} {t('calendar.deskAlmanac', 'CULTURAL DESK ALMANAC')}
                   </span>
                   <span style={{ fontSize: '11.5px', color: '#E3E8DD', fontWeight: 600 }}>
                     {currentMonthMeta.hinduMasa}
@@ -1318,22 +1591,22 @@ export function CalendarView({
                     {flipState ? (
                       flipState.direction === 'next' ? (
                         <>
-                          {renderMonthSheet(flipState.toIdx, false)}
+                          {renderMonthSheet(flipState.toYear, flipState.toIdx, false)}
                           <div className="cl-cal-under-shadow" />
                           <div className="cl-cal-flip-up">
-                            {renderMonthSheet(flipState.fromIdx, false)}
+                            {renderMonthSheet(flipState.fromYear, flipState.fromIdx, false)}
                           </div>
                         </>
                       ) : (
                         <>
-                          {renderMonthSheet(flipState.fromIdx, false)}
+                          {renderMonthSheet(flipState.fromYear, flipState.fromIdx, false)}
                           <div className="cl-cal-flip-down">
-                            {renderMonthSheet(flipState.toIdx, false)}
+                            {renderMonthSheet(flipState.toYear, flipState.toIdx, false)}
                           </div>
                         </>
                       )
                     ) : (
-                      renderMonthSheet(selectedMonthIdx, true)
+                      renderMonthSheet(selectedYear, selectedMonthIdx, true)
                     )}
                   </div>
                 </div>
@@ -1381,34 +1654,79 @@ export function CalendarView({
                             textTransform: 'uppercase'
                           }}
                         >
-                          {spotlightItem.meta.themeLabel}
+                          {t(`cat.${spotlightItem.meta.festivalTheme}`, spotlightItem.meta.themeLabel)}
                         </span>
-                        <span
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: 'rgba(35, 41, 58, 0.88)',
-                            color: '#FBF8F2',
-                            fontSize: '12px',
-                            fontWeight: 600
-                          }}
-                        >
-                          {spotlightItem.festival.dates}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '8px',
+                              backgroundColor:
+                                spotlightItem.meta.dateStatus === 'verified'
+                                  ? 'rgba(36, 56, 47, 0.92)'
+                                  : 'rgba(196, 146, 62, 0.95)',
+                              color: '#FBF8F2',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.06em'
+                            }}
+                          >
+                            {spotlightItem.meta.dateStatus === 'verified'
+                              ? t('calendar.verified', 'Verified')
+                              : t('calendar.predicted', 'Predicted')}
+                          </span>
+                          <span
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              backgroundColor: 'rgba(35, 41, 58, 0.88)',
+                              color: '#FBF8F2',
+                              fontSize: '12px',
+                              fontWeight: 600
+                            }}
+                          >
+                            {spotlightItem.meta.formattedRange}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
                     <div style={{ padding: '20px' }}>
-                      <h3
-                        className="cl-editorial-title"
+                      <div
                         style={{
-                          fontSize: '30px',
-                          color: '#24382F',
-                          margin: '0 0 6px 0'
+                          display: 'flex',
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          marginBottom: '6px'
                         }}
                       >
-                        {spotlightItem.festival.name}
-                      </h3>
+                        <h3
+                          className="cl-editorial-title"
+                          style={{
+                            fontSize: '30px',
+                            color: '#24382F',
+                            margin: 0
+                          }}
+                        >
+                          {tFestivalName(spotlightItem.festival.name)}
+                        </h3>
+                        <span
+                          className="cl-mono"
+                          style={{
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            color: spotlightItem.meta.isOngoingToday ? '#A84A32' : '#24382F',
+                            backgroundColor: '#EFE7D8',
+                            padding: '3px 8px',
+                            borderRadius: '6px'
+                          }}
+                        >
+                          {spotlightItem.meta.countdownLabel}
+                        </span>
+                      </div>
 
                       <div
                         style={{
@@ -1417,52 +1735,155 @@ export function CalendarView({
                           gap: '6px',
                           fontSize: '15px',
                           color: '#5C5044',
-                          marginBottom: '10px'
+                          marginBottom: '8px'
                         }}
                       >
                         <MapPin size={15} style={{ color: '#A84A32' }} />
-                        <span>
-                          {spotlightItem.festival.location.place}
-                        </span>
+                        <span>{spotlightItem.festival.location.place}</span>
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: '12.5px',
+                          color: '#5C5044',
+                          backgroundColor: '#F4EDE0',
+                          border: '1px solid #DFD5C5',
+                          borderRadius: '10px',
+                          padding: '8px 10px',
+                          marginBottom: '12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '7px'
+                        }}
+                      >
+                        <Sparkles size={13} style={{ color: '#C4923E', flexShrink: 0 }} />
+                        <span>{spotlightItem.meta.predictionMethod}</span>
                       </div>
 
                       <p
                         style={{
-                          fontSize: '16px',
+                          fontSize: '15.5px',
                           color: '#5C5044',
-                          lineHeight: 1.65,
-                          margin: '0 0 16px 0'
+                          lineHeight: 1.6,
+                          margin: '0 0 14px 0'
                         }}
                       >
                         {spotlightItem.festival.description}
                       </p>
+
+                      {/* 3-Year Predicted Dates Outlook */}
+                      <div style={{ marginBottom: '14px' }}>
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.08em',
+                            color: '#7D7062',
+                            marginBottom: '6px'
+                          }}
+                        >
+                          {t('calendar.upcomingDates', 'Predicted Upcoming Dates')}
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          {spotlightItem.meta.upcomingYears.map((yrPred) => {
+                            const isCurrentYr = yrPred.year === selectedYear;
+                            return (
+                              <button
+                                key={yrPred.year}
+                                type="button"
+                                onClick={() => {
+                                  if (yrPred.year !== selectedYear || yrPred.monthIndex !== selectedMonthIdx) {
+                                    triggerMonthFlip(yrPred.monthIndex, undefined, yrPred.year);
+                                  }
+                                  setSelectedDay(yrPred.startDay);
+                                }}
+                                style={{
+                                  padding: '5px 9px',
+                                  borderRadius: '8px',
+                                  border: isCurrentYr ? '1.5px solid #24382F' : '1px solid #D8CBB8',
+                                  backgroundColor: isCurrentYr ? '#E3E8DD' : '#F6F1E7',
+                                  color: '#24382F',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                                title={yrPred.tithiNote}
+                              >
+                                <strong className="cl-mono">{yrPred.year}:</strong>{' '}
+                                {yrPred.formattedRange.replace(`, ${yrPred.year}`, '')}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
                       <div
                         style={{
                           display: 'flex',
                           flexWrap: 'wrap',
                           alignItems: 'center',
-                          gap: '10px'
+                          gap: '8px'
                         }}
                       >
                         <button
                           onClick={() => onSelectFestival(spotlightItem.festival)}
                           className="cl-btn-terracotta"
-                          style={{ padding: '10px 16px', fontSize: '14px' }}
+                          style={{ padding: '9px 14px', fontSize: '13.5px' }}
                         >
-                          <span>Open Living Story</span>
+                          <span>{t('calendar.openStory', 'Open Living Story')}</span>
                           <ArrowUpRight size={15} />
                         </button>
                         {onLocateOnMap && (
                           <button
                             onClick={() => onLocateOnMap(spotlightItem.festival)}
                             className="cl-btn-outline"
-                            style={{ padding: '10px 15px', fontSize: '14px' }}
+                            style={{ padding: '9px 13px', fontSize: '13.5px' }}
                           >
                             <Compass size={14} style={{ color: '#B9573C' }} />
-                            <span>Locate on Map</span>
+                            <span>{t('calendar.locateOnMap', 'Locate on Map')}</span>
                           </button>
                         )}
+                        <a
+                          href={buildGoogleCalendarUrl(spotlightItem.festival, spotlightItem.meta)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="cl-btn-outline"
+                          style={{
+                            padding: '9px 12px',
+                            fontSize: '13px',
+                            textDecoration: 'none'
+                          }}
+                        >
+                          <CalendarPlus size={14} style={{ color: '#24382F' }} />
+                          <span>{t('calendar.googleCalendar', 'Google Calendar')}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ics = generateIcsContent([
+                              {
+                                festival: spotlightItem.festival,
+                                startDate: spotlightItem.meta.startDate,
+                                endDate: spotlightItem.meta.endDate,
+                                predictionMethod: spotlightItem.meta.predictionMethod,
+                                dateStatus: spotlightItem.meta.dateStatus,
+                                tithiName: spotlightItem.meta.tithiName
+                              }
+                            ]);
+                            downloadIcsFile(
+                              `${spotlightItem.festival.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${selectedYear}.ics`,
+                              ics
+                            );
+                          }}
+                          className="cl-btn-outline"
+                          style={{ padding: '9px 11px', fontSize: '13px' }}
+                          title="Download .ics calendar invite"
+                        >
+                          <Download size={13} />
+                          <span>{t('calendar.addIcs', '.ics')}</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1489,10 +1910,10 @@ export function CalendarView({
                       className="cl-serif"
                       style={{ fontSize: '25px', fontWeight: 400, color: '#24382F', margin: 0 }}
                     >
-                      {currentMonthMeta.month} Celebrations ({currentMonthFestivals.length})
+                      {tMonth(selectedMonthIdx)} {t('calendar.celebrations', 'Celebrations')} ({currentMonthFestivals.length})
                     </h4>
                     <span style={{ fontSize: '13px', color: '#5C5044' }}>
-                      Click to highlight
+                      {t('calendar.clickToHighlight', 'Click to highlight')}
                     </span>
                   </div>
 
@@ -1532,27 +1953,46 @@ export function CalendarView({
                                 }}
                               >
                                 <span style={{ display: 'block', fontSize: '10.5px', opacity: 0.9, fontWeight: 600 }}>
-                                  {currentMonthMeta.short.toUpperCase()}
+                                  {tMonth(selectedMonthIdx, true).toUpperCase()}
                                 </span>
                                 <span style={{ fontSize: '14px', fontWeight: 700 }}>
-                                  {meta.startDay}–{meta.endDay}
+                                  {meta.startDay === meta.endDay
+                                    ? meta.startDay
+                                    : `${meta.startDay}–${meta.endDay}`}
                                 </span>
                               </div>
                               <div style={{ minWidth: 0 }}>
-                                <h5
-                                  className="cl-serif"
-                                  style={{
-                                    fontSize: '23px',
-                                    fontWeight: 400,
-                                    color: '#24382F',
-                                    margin: 0,
-                                    lineHeight: 1.15
-                                  }}
-                                >
-                                  {festival.name}
-                                </h5>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                  <h5
+                                    className="cl-serif"
+                                    style={{
+                                      fontSize: '21px',
+                                      fontWeight: 500,
+                                      color: '#24382F',
+                                      margin: 0,
+                                      lineHeight: 1.18
+                                    }}
+                                  >
+                                    {tFestivalName(festival.name)}
+                                  </h5>
+                                  <span
+                                    style={{
+                                      fontSize: '10px',
+                                      fontWeight: 700,
+                                      padding: '1px 6px',
+                                      borderRadius: '999px',
+                                      backgroundColor:
+                                        meta.dateStatus === 'verified' ? '#E3E8DD' : '#F4E5C8',
+                                      color: meta.dateStatus === 'verified' ? '#24382F' : '#7A5418'
+                                    }}
+                                  >
+                                    {meta.dateStatus === 'verified'
+                                      ? t('calendar.verified', 'Verified')
+                                      : t('calendar.predicted', 'Predicted')}
+                                  </span>
+                                </div>
                                 <p style={{ fontSize: '13.5px', color: '#5C5044', margin: '3px 0 0 0' }}>
-                                  {festival.location.place}
+                                  {festival.location.place} · {meta.formattedRange}
                                 </p>
                               </div>
                             </div>
@@ -1574,7 +2014,7 @@ export function CalendarView({
                                 flexShrink: 0
                               }}
                             >
-                              Story ↗
+                              {t('calendar.storyBtn', 'Story ↗')}
                             </button>
                           </div>
                         );
@@ -1582,7 +2022,7 @@ export function CalendarView({
                     </div>
                   ) : (
                     <div style={{ padding: '20px', textAlign: 'center', color: '#7C7467', fontSize: '12px' }}>
-                      No traditions match the active theme filter in {currentMonthMeta.month}.
+                      {t('calendar.noTraditions', 'No traditions match the active filter in this month.')}
                     </div>
                   )}
                 </div>
@@ -1592,7 +2032,7 @@ export function CalendarView({
         ) : (
           /* 12-Month Almanac Grid View */
           <div className="cl-grid-3">
-            {MONTH_FESTIVAL_THEMES.map((mMeta) => {
+            {yearMonthThemes.map((mMeta) => {
               const monthFestivals = festivalsByMonthIndex[mMeta.index] || [];
               return (
                 <div
@@ -1643,7 +2083,7 @@ export function CalendarView({
                               margin: 0
                             }}
                           >
-                            {mMeta.month}
+                            {tMonth(mMeta.index)} {selectedYear}
                           </h3>
                           <span style={{ fontSize: '13.5px', color: '#5C5044' }}>
                             {mMeta.ritu}
@@ -1666,7 +2106,10 @@ export function CalendarView({
                           cursor: 'pointer'
                         }}
                       >
-                        {monthFestivals.length} {monthFestivals.length === 1 ? 'Event' : 'Events'}
+                        {monthFestivals.length}{' '}
+                        {monthFestivals.length === 1
+                          ? t('calendar.event', 'Event')
+                          : t('calendar.events', 'Events')}
                       </button>
                     </div>
 
@@ -1683,7 +2126,7 @@ export function CalendarView({
 
                     {monthFestivals.length > 0 ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {monthFestivals.map(({ festival }) => (
+                        {monthFestivals.map(({ festival, meta }) => (
                           <div
                             key={festival.id}
                             onClick={() => onSelectFestival(festival)}
@@ -1707,13 +2150,13 @@ export function CalendarView({
                               <h4
                                 className="cl-serif"
                                 style={{
-                                  fontSize: '22px',
-                                  fontWeight: 400,
+                                  fontSize: '20px',
+                                  fontWeight: 500,
                                   color: '#24382F',
                                   margin: 0
                                 }}
                               >
-                                {festival.name}
+                                {tFestivalName(festival.name)}
                               </h4>
                               {festival.verified && (
                                 <CheckCircle
@@ -1734,7 +2177,7 @@ export function CalendarView({
                               }}
                             >
                               <span style={{ color: '#A84A32', fontWeight: 600 }}>
-                                {festival.dates}
+                                {meta.formattedRange}
                               </span>
                               <span>{festival.location.place}</span>
                             </div>

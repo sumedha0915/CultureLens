@@ -15,9 +15,17 @@ import {
 import { Festival } from '../types';
 import { SUPPORTED_INDIC_LANGUAGES } from '../types/ai';
 import { getFestivalRating } from '../data/mockData';
-import { findRelatedFestivalsBFS, encodeGeohash } from '../utils/algorithms';
+import {
+  findRelatedFestivalsBFS,
+  encodeGeohash,
+  computeFestivalCalendarMeta,
+  buildGoogleCalendarUrl,
+  generateIcsContent,
+  downloadIcsFile
+} from '../utils/algorithms';
 import { speakWithSarvamBulbulV4, stopSarvamVoice } from '../utils/sarvamVoice';
 import { useTranslation } from '../hooks/useTranslation';
+import { useLanguage } from '../context/LanguageContext';
 import { StarRating } from './StarRating';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 
@@ -42,17 +50,27 @@ export function FestivalDetail({
   onToggleBookmark,
   onRateFestival
 }: FestivalDetailProps) {
+  const { t, tRegion, tState, tFestivalName, currentLanguageInfo } = useLanguage();
   const { stars, rating } = getFestivalRating(festival);
   const relatedNodes = findRelatedFestivalsBFS(festival, allFestivals, 3);
   const geohash = encodeGeohash(festival.location.lat, festival.location.lng, 6);
+  const calendarMeta = computeFestivalCalendarMeta(festival, new Date(), new Date().getFullYear());
 
   const [activeTab, setActiveTab] = useState<'overview' | 'traditions' | 'stories' | 'travel'>('overview');
   const [isPlayingNarrator, setIsPlayingNarrator] = useState(false);
   const [speakingPhraseIdx, setSpeakingPhraseIdx] = useState<number | null>(null);
   const [narrationMode, setNarrationMode] = useState<'full' | 'story' | 'etiquette'>('full');
   const [downloaded, setDownloaded] = useState(false);
-  const [targetLang, setTargetLang] = useState<string>('hi-IN');
+  const [targetLang, setTargetLang] = useState<string>(
+    currentLanguageInfo.bcp47 === 'en-IN' ? 'hi-IN' : currentLanguageInfo.bcp47
+  );
   const { translation: storyTranslation, isTranslating, translationError, translate } = useTranslation();
+
+  useEffect(() => {
+    if (currentLanguageInfo.bcp47 && currentLanguageInfo.bcp47 !== 'en-IN') {
+      setTargetLang(currentLanguageInfo.bcp47);
+    }
+  }, [currentLanguageInfo.bcp47]);
 
   useEffect(() => {
     return () => {
@@ -247,7 +265,7 @@ ${festival.culturalContext.regionalPhrases
                     border: '1px solid rgba(247, 242, 232, 0.28)'
                   }}
                 >
-                  {festival.region} India · {festival.state}
+                  {tRegion(festival.region)} · {tState(festival.state)}
                 </span>
               </div>
 
@@ -255,18 +273,63 @@ ${festival.culturalContext.regionalPhrases
                 className="cl-serif"
                 style={{ fontSize: '34px', fontWeight: 600, color: '#F7F2E8', margin: '0 0 8px 0', lineHeight: 1.15 }}
               >
-                {festival.name}
+                {tFestivalName(festival.name)}
               </h1>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', color: '#EDE5D6', fontSize: '13px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px', color: '#EDE5D6', fontSize: '13px' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <MapPin size={15} style={{ color: '#C99A3B' }} />
                   {festival.location.place}
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <Calendar size={15} style={{ color: '#C99A3B' }} />
-                  {festival.dates}
+                  {calendarMeta.formattedRange}
                 </span>
+                <a
+                  href={buildGoogleCalendarUrl(festival, calendarMeta)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(247, 242, 232, 0.16)',
+                    border: '1px solid rgba(247, 242, 232, 0.3)',
+                    color: '#F7F2E8',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    textDecoration: 'none'
+                  }}
+                >
+                  + {t('detail.addToCalendar', 'Google Calendar')}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ics = generateIcsContent([
+                      {
+                        festival,
+                        startDate: calendarMeta.startDate,
+                        endDate: calendarMeta.endDate,
+                        predictionMethod: calendarMeta.predictionMethod,
+                        dateStatus: calendarMeta.dateStatus,
+                        tithiName: calendarMeta.tithiName
+                      }
+                    ]);
+                    downloadIcsFile(`${festival.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, ics);
+                  }}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(247, 242, 232, 0.16)',
+                    border: '1px solid rgba(247, 242, 232, 0.3)',
+                    color: '#F7F2E8',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  .ics
+                </button>
               </div>
             </div>
 
@@ -354,7 +417,7 @@ ${festival.culturalContext.regionalPhrases
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span className="cl-serif" style={{ fontSize: '16px', fontWeight: 600 }}>
-                  Listen to the story
+                  {t('detail.listenTitle', 'Listen to the story')}
                 </span>
                 {isPlayingNarrator && (
                   <span
@@ -367,12 +430,12 @@ ${festival.culturalContext.regionalPhrases
                       letterSpacing: '0.08em'
                     }}
                   >
-                    Speaking Live
+                    {t('detail.speakingNow', 'Speaking Now')}
                   </span>
                 )}
               </div>
               <p style={{ fontSize: '12px', color: '#EDE5D6', opacity: 0.85, margin: 0 }}>
-                The Local Narrator · Oral history, rituals &amp; visitor etiquette
+                {t('detail.listenSub', 'The Local Narrator · Oral history, rituals & visitor etiquette')}
               </p>
             </div>
           </div>
@@ -406,7 +469,9 @@ ${festival.culturalContext.regionalPhrases
               className="cl-btn-primary"
               style={{ padding: '7px 15px', fontSize: '12px', borderRadius: '8px' }}
             >
-              {isPlayingNarrator ? 'Stop Audio' : 'Play Story'}
+              {isPlayingNarrator
+                ? t('detail.stopAudio', 'Stop Audio')
+                : t('detail.playStory', 'Play Story')}
             </button>
           </div>
         </div>
@@ -508,7 +573,9 @@ ${festival.culturalContext.regionalPhrases
                     cursor: 'pointer'
                   }}
                 >
-                  {isTranslating ? 'Translating...' : 'Translate'}
+                  {isTranslating
+                    ? t('detail.translating', 'Translating...')
+                    : t('detail.translate', 'Translate')}
                 </button>
               </div>
             </div>

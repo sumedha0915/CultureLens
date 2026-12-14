@@ -6,7 +6,7 @@ import {
 } from '../../../types/ai';
 import { getSupabaseConfig, getSupabaseClient } from '../../../utils/supabase/client';
 import { executeHybridCulturalSearch } from './hybridSearch';
-import { findRelatedFestivalsBFS } from '../../../utils/algorithms';
+import { computeFestivalCalendarMeta, findRelatedFestivalsBFS } from '../../../utils/algorithms';
 
 /**
  * Validates that every cited source in a RAG payload maps cleanly to an actual retrieved
@@ -165,7 +165,12 @@ export async function queryCulturalRAG(params: {
       .map((p) => `• “${p.phrase}” (${p.pronunciation}) — ${p.translation}`)
       .join('\n')}`;
   } else if (lower.includes('when') || lower.includes('date') || lower.includes('month') || lower.includes('where')) {
-    groundedAnswer = `According to CultureLens record [CL-${chosen.id}], **${chosen.name}** takes place during **${chosen.dates}** at **${chosen.location.place}**, ${chosen.state}.`;
+    const now = new Date();
+    const calMeta = computeFestivalCalendarMeta(chosen, now, now.getFullYear());
+    const outlookText = calMeta.upcomingYears
+      .map((y) => `${y.year}: ${y.formattedRange}`)
+      .join(' · ');
+    groundedAnswer = `According to CultureLens record [CL-${chosen.id}], **${chosen.name}** is celebrated at **${chosen.location.place}**, ${chosen.state}. Schedule basis: ${calMeta.predictionMethod}. Upcoming dates — ${outlookText}.`;
   } else {
     groundedAnswer = `**${chosen.name}** (${chosen.location.place}, ${chosen.state}) — documented under source [CL-${chosen.id}]:\n\n• **Origins & Tradition**: ${chosen.culturalContext.folkStory}\n• **Ritual Meaning**: ${chosen.culturalContext.ritualSignificance}\n• **Visitor Etiquette**: ${chosen.culturalContext.etiquette[0] || 'Observe local custodian guidance.'}${phrase ? `\n• **Regional Greeting**: “${phrase.phrase}” (*${phrase.translation}*)` : ''}`;
   }

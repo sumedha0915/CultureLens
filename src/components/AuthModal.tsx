@@ -3,6 +3,7 @@ import image_820011786a311da6c5ee631c8b3a19ab4615d607 from 'figma:asset/82001178
 import { X, Smartphone, Mail, CheckCircle2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { AuthUser } from '../types';
 import { getSupabaseClient } from '../utils/supabase/client';
+import { useLanguage } from '../context/LanguageContext';
 
 export const AUTH_STORAGE_KEY = 'culturelens_auth_user_v1';
 
@@ -20,6 +21,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) {
+  const { t } = useLanguage();
   const [method, setMethod] = useState<'google' | 'phone'>('google');
   const [googleEmail, setGoogleEmail] = useState('');
   const [googleName, setGoogleName] = useState('');
@@ -231,10 +233,10 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
                   className="cl-serif"
                   style={{ fontSize: '30px', color: '#24382F', margin: 0, lineHeight: 1.05 }}
                 >
-                  Sign in to CultureLens
+                  {t('auth.title', 'Sign in to CultureLens')}
                 </h2>
                 <p style={{ fontSize: '13.5px', color: '#5C5044', margin: '3px 0 0 0' }}>
-                  Authenticate to vouch, vote, and share field stories
+                  {t('auth.subtitle', 'Authenticate to vouch, vote, and share field stories')}
                 </p>
               </div>
             </div>
@@ -296,7 +298,7 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
               }}
             >
               <Mail size={15} />
-              <span>Google ID</span>
+              <span>{t('auth.googleId', 'Google ID')}</span>
             </button>
 
             <button
@@ -322,7 +324,7 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
               }}
             >
               <Smartphone size={15} />
-              <span>Phone Number</span>
+              <span>{t('auth.phoneNumber', 'Phone Number')}</span>
             </button>
           </div>
 

@@ -21,6 +21,7 @@ import {
 } from '../utils/sarvamVoice';
 import { queryCulturalRAG } from '../services/ai/retrieval/contextBuilder';
 import { translateCulturalContent } from '../services/ai/translation/translationService';
+import { useLanguage } from '../context/LanguageContext';
 import {
   encodeGeohash,
   calculateHaversineKm,
@@ -121,6 +122,7 @@ export function RealtimeCulturalAgent({
   onSelectFestival,
   onLocateOnMap
 }: RealtimeCulturalAgentProps) {
+  const { t, tFestivalName, currentLanguageInfo } = useLanguage();
   const [selectedPersonaId] = useState<AgentPersonaId>('council');
   const [focusedFestivalId, setFocusedFestivalId] = useState<string>(
     activeFestival?.id || festivals[0]?.id || '1'
@@ -132,7 +134,13 @@ export function RealtimeCulturalAgent({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListeningMic, setIsListeningMic] = useState(false);
   const [showPrefsDrawer, setShowPrefsDrawer] = useState(false);
-  const [voiceLanguage, setVoiceLanguage] = useState<string>('en-IN');
+  const [voiceLanguage, setVoiceLanguage] = useState<string>(currentLanguageInfo.bcp47 || 'en-IN');
+
+  useEffect(() => {
+    if (currentLanguageInfo.bcp47) {
+      setVoiceLanguage(currentLanguageInfo.bcp47);
+    }
+  }, [currentLanguageInfo.bcp47]);
   const [activeVoiceEngine, setActiveVoiceEngine] = useState<'bulbul-v4-flash' | 'browser-fallback'>('bulbul-v4-flash');
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -871,7 +879,7 @@ export function RealtimeCulturalAgent({
                     marginBottom: '6px'
                   }}
                 >
-                  {currentPersona.name} · Live Streaming...
+                  {currentPersona.name} · {t('agent.responding', 'Responding...')}
                 </div>
                 <div>{renderFormattedText(streamingText)}</div>
               </div>
@@ -894,10 +902,10 @@ export function RealtimeCulturalAgent({
             >
               {(
                 [
-                  { id: 'story', label: 'Story & Rituals' },
-                  { id: 'etiquette', label: 'Etiquette' },
-                  { id: 'phrases', label: 'Local Phrases' },
-                  { id: 'logistics', label: 'Dates & Travel' }
+                  { id: 'story', label: t('agent.storyRituals', 'Story & Rituals') },
+                  { id: 'etiquette', label: t('agent.etiquette', 'Etiquette') },
+                  { id: 'phrases', label: t('agent.localPhrases', 'Local Phrases') },
+                  { id: 'logistics', label: t('agent.datesTravel', 'Dates & Travel') }
                 ] as const
               ).map((chip) => (
                 <button
@@ -963,8 +971,8 @@ export function RealtimeCulturalAgent({
               onChange={(e) => setInputQuery(e.target.value)}
               placeholder={
                 currentFestival
-                  ? `Ask about ${currentFestival.name} (or any festival)...`
-                  : 'Ask the live cultural agent...'
+                  ? `${t('agent.placeholder', 'Ask the cultural field guide...')} (${tFestivalName(currentFestival.name)})`
+                  : t('agent.placeholder', 'Ask the cultural field guide...')
               }
               style={{
                 flex: 1,
